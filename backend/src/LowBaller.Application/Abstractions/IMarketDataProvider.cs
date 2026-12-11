@@ -1,0 +1,20 @@
+using LowBaller.Domain.MarketData;
+
+namespace LowBaller.Application.Abstractions;
+
+/// <summary>
+/// A source of comparable market prices. Implementations must only use documented, authorised interfaces.
+/// </summary>
+public interface IMarketDataProvider
+{
+    /// <summary>Unique, stable provider name used for configuration and attribution.</summary>
+    string Name { get; }
+
+    /// <summary>True when the provider delivers simulated data that must be labelled as such.</summary>
+    bool IsSimulated { get; }
+
+    /// <summary>False when the provider is disabled by configuration or lacks credentials.</summary>
+    bool IsEnabled { get; }
+
+    Task<MarketDataResult> GetComparablesAsync(MarketDataQuery query, CancellationToken cancellationToken);
+}

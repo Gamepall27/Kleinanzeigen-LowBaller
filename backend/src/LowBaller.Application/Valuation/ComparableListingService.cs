@@ -1,0 +1,145 @@
+using LowBaller.Domain.MarketData;
+using LowBaller.Domain.Products;
+using LowBaller.Domain.Valuation;
+using Microsoft.Extensions.Options;
+
+namespace LowBaller.Application.Valuation;
+
+public interface IComparableListingService
+{
+    /// <summary>
+    /// Filters, de-duplicates, normalises and weights comparables for a target product.
+    /// Excluded comparables are returned with an <see cref="WeightedComparable.ExclusionReason"/>.
+    /// </summary>
+    IReadOnlyList<WeightedComparable> Prepare(ProductIdentification target, IEnumerable<ComparableListing> comparables, DateTimeOffset now);
+}
+
+public sealed class ComparableListingService(IOptions<ValuationOptions> options) : IComparableListingService
+{
+    private readonly ValuationOptions _options = options.Value;
+
+    public IReadOnlyList<WeightedComparable> Prepare(ProductIdentification target, IEnumerable<ComparableListing> comparables, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentNullException.ThrowIfNull(comparables);
+
+        var result = new List<WeightedComparable>();
+        var seenIds = new HashSet<(string, string)>();
+        var seenContent = new HashSet<(string, PricePointType, string, decimal)>();
+        var targetIsDefective = target.Condition == ItemCondition.Defective;
+
+        foreach (var listing in comparables)
+        {
+            var effectivePrice = listing.Price + (_options.IncludeShippingInPrice ? listing.ShippingCost ?? 0 : 0);
+            var reason = GetExclusionReason(target, listing, effectivePrice, targetIsDefective, now);
+
+            if (reason is null && !seenIds.Add((listing.Source, listing.ExternalId)))
+            {
+                reason = "Duplikat (gleiche Quelle und ID)";
+            }
+
+            if (reason is null && !seenContent.Add((listing.Source, listing.PriceType, listing.Title.Trim().ToUpperInvariant(), listing.Price)))
+            {
+                reason = "Duplikat (gleicher Titel und Preis)";
+            }
+
+            if (reason is not null)
+            {
+                result.Add(new WeightedComparable
+                {
+                    Listing = listing,
+                    NormalizedPrice = effectivePrice,
+                    Weight = 0,
+                    Similarity = 0,
+                    ExclusionReason = reason,
+                });
+                continue;
+            }
+
+            var similarity = ComputeSimilarity(target, listing);
+            var ageDays = Math.Max(0, (now - listing.ObservedAt).TotalDays);
+            var timeWeight = Math.Pow(0.5, ageDays / _options.TimeDecayHalfLifeDays);
+            var sourceWeight = _options.SourceWeights.GetValueOrDefault(listing.PriceType, 0);
+
+            var conditionFactor = _options.ConditionFactors.GetValueOrDefault(listing.Condition, 1);
+            var typeAdjustment = _options.PriceTypeAdjustments.GetValueOrDefault(listing.PriceType, 1);
+            var normalized = effectivePrice * (decimal)(typeAdjustment / conditionFactor);
+
+            result.Add(new WeightedComparable
+            {
+                Listing = listing,
+                NormalizedPrice = decimal.Round(normalized, 2),
+                Weight = sourceWeight * timeWeight * similarity,
+                Similarity = similarity,
+            });
+        }
+
+        return result;
+    }
+
+    private string? GetExclusionReason(
+        ProductIdentification target,
+        ComparableListing listing,
+        decimal effectivePrice,
+        bool targetIsDefective,
+        DateTimeOffset now)
+    {
+        if (!string.Equals(listing.Currency, "EUR", StringComparison.OrdinalIgnoreCase))
+        {
+            return $"Währung {listing.Currency} wird nicht unterstützt";
+        }
+
+        if (listing.CatalogId is not null && listing.CatalogId != target.CatalogId)
+        {
+            return "Anderes Modell";
+        }
+
+        if (listing.IsAccessoryOnly)
+        {
+            return "Nur Zubehör";
+        }
+
+        if (listing.IsDefective && !targetIsDefective)
+        {
+            return "Defektes Gerät";
+        }
+
+        if (target.StorageGb is not null && listing.StorageGb is not null && listing.StorageGb != target.StorageGb)
+        {
+            return "Andere Speicherkonfiguration";
+        }
+
+        if (listing.PriceType == PricePointType.New)
+        {
+            return "Neupreis (nur Referenz)";
+        }
+
+        if (effectivePrice < _options.MinimumPlausiblePrice)
+        {
+            return "Unrealistischer Preis";
+        }
+
+        if ((now - listing.ObservedAt).TotalDays > _options.MaximumComparableAgeDays)
+        {
+            return "Zu alt";
+        }
+
+        return null;
+    }
+
+    private static double ComputeSimilarity(ProductIdentification target, ComparableListing listing)
+    {
+        var similarity = 1.0;
+        if (listing.CatalogId is null)
+        {
+            similarity *= 0.6;
+        }
+
+        if (target.StorageGb is not null && listing.StorageGb is null)
+        {
+            similarity *= 0.7;
+        }
+
+        return similarity;
+    }
+}

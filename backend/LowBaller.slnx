@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LowBaller.Api/LowBaller.Api.csproj" />
+    <Project Path="src/LowBaller.Application/LowBaller.Application.csproj" />
+    <Project Path="src/LowBaller.Domain/LowBaller.Domain.csproj" />
+    <Project Path="src/LowBaller.Infrastructure/LowBaller.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LowBaller.IntegrationTests/LowBaller.IntegrationTests.csproj" />
+    <Project Path="tests/LowBaller.UnitTests/LowBaller.UnitTests.csproj" />
+  </Folder>
+</Solution>
