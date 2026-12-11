@@ -7,6 +7,7 @@ public sealed class TextNormalizerTests
     [Theory]
     [InlineData("iPhone15Pro 256GB", "iphone 15 pro 256 gb")]
     [InlineData("Galaxy S24+", "galaxy s 24 plus")]
+    [InlineData("PS5 + Controller", "ps 5 und controller")]
     [InlineData("Größe: Weiß", "groesse weiss")]
     [InlineData("  RTX-3080   Ti!! ", "rtx 3080 ti")]
     [InlineData("i5-12400F", "i 5 12400 f")]

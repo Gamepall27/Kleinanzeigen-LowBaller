@@ -34,6 +34,7 @@ public sealed class ProductIdentificationServiceTests
     [InlineData("MSI GeForce RTX 3060 Ti Gaming X", "nvidia-geforce-rtx-3060-ti")]
     [InlineData("RTX 3060 12GB", "nvidia-geforce-rtx-3060")]
     [InlineData("PS5 Digital Edition", "sony-playstation-5-digital")]
+    [InlineData("PS5 Digital Edition + 2 Controller", "sony-playstation-5-digital")]
     [InlineData("Playstation 5 mit Laufwerk", "sony-playstation-5-disc")]
     [InlineData("Nintendo Switch OLED weiß", "nintendo-switch-oled")]
     [InlineData("AMD Ryzen 7 7800X3D", "amd-ryzen-7-7800x3d")]

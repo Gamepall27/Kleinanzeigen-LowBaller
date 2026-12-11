@@ -47,7 +47,8 @@ public static class TextNormalizer
 
             if (current == '+')
             {
-                builder.Append(" plus ");
+                // "S24+" is a model variant, "PS5 + Controller" lists an included extra.
+                builder.Append(char.IsLetterOrDigit(previous) ? " plus " : " und ");
                 previous = ' ';
                 continue;
             }
@@ -72,7 +73,7 @@ public static class TextNormalizer
             previous = current;
         }
 
-        return builder.ToString().Trim();
+        return string.Join(' ', builder.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 
     public static string[] Tokenize(string? text) =>
