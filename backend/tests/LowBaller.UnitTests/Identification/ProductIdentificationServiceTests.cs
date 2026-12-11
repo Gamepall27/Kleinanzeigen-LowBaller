@@ -91,6 +91,16 @@ public sealed class ProductIdentificationServiceTests
     }
 
     [Fact]
+    public async Task Model_number_confirming_the_title_does_not_create_a_second_product()
+    {
+        var result = await _service.IdentifyAsync(TestData.Listing("iPhone 15 Pro A3102 256GB"), CancellationToken.None);
+
+        Assert.Equal("apple-iphone-15-pro", result.CatalogId);
+        Assert.False(result.HasMultipleProducts);
+        Assert.True(result.Confidence >= 0.9);
+    }
+
+    [Fact]
     public async Task Uses_structured_attributes_when_title_is_vague()
     {
         var attributes = new Dictionary<string, string> { ["Marke"] = "Apple", ["Modell"] = "iPhone 13", ["Speicher (GB)"] = "256 GB" };

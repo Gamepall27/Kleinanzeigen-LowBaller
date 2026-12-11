@@ -81,4 +81,18 @@ public sealed class RobustStatisticsTests
 
     [Fact]
     public void Throws_on_empty_input() => Assert.Throws<ArgumentException>(() => RobustStatistics.Median([]));
+
+    [Fact]
+    public void Detects_outliers_when_dispersion_is_zero()
+    {
+        var flags = RobustStatistics.DetectOutliers([500, 500, 500, 500, 5000], minimumRelativeDeviation: 0.2);
+        Assert.Equal([false, false, false, false, true], flags);
+    }
+
+    [Fact]
+    public void Zero_dispersion_keeps_values_close_to_the_median()
+    {
+        var flags = RobustStatistics.DetectOutliers([500, 500, 500, 500, 520], minimumRelativeDeviation: 0.2);
+        Assert.DoesNotContain(true, flags);
+    }
 }

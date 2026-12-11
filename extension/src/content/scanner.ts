@@ -48,20 +48,24 @@ export class ListingScanner {
     if (detectPageType(this.doc.location ?? { pathname: '/' }) === 'detail') {
       const priceElement = this.doc.querySelector<HTMLElement>(SELECTORS.detail.price);
       if (priceElement && !this.processed.has(priceElement)) {
-        this.processed.add(priceElement);
         const listing = extractDetailPage(this.doc, url);
-        if (listing) this.onFound({ listing, anchor: priceElement });
+        if (listing) {
+          this.processed.add(priceElement);
+          this.onFound({ listing, anchor: priceElement });
+        }
       }
     }
 
     const items = this.doc.querySelectorAll(`${SELECTORS.listItem}, ${SELECTORS.legacyListItem}`);
     items.forEach((item) => {
       if (this.processed.has(item) || item.querySelector(`[${HOST_ATTRIBUTE}]`)) return;
-      this.processed.add(item);
 
+      // Incomplete markup (e.g. still loading) is retried on the next mutation.
       const anchor = findListPriceElement(item);
       const listing = extractListItem(item, url);
-      if (listing && anchor) this.onFound({ listing, anchor });
+      if (!listing || !anchor) return;
+      this.processed.add(item);
+      this.onFound({ listing, anchor });
     });
   }
 

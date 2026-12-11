@@ -112,7 +112,8 @@ public sealed class ProductIdentificationService : IProductIdentificationService
                 TextNormalizer.Tokenize(number).SequenceEqual(modelNumberMatch.Tokens));
             if (best is null || best.Product.Id == modelNumberMatch.Product.Id)
             {
-                best = new AliasMatch(modelNumberMatch.Product, 1, 0, 0, 0);
+                // Keep the title span of an alias match so overlap and variant checks still work.
+                best = best is null ? new AliasMatch(modelNumberMatch.Product, 1, 0, 0, 0) : best with { Score = 1 };
                 confidenceFactor = Math.Max(confidenceFactor, 1.05);
             }
             else
@@ -159,7 +160,7 @@ public sealed class ProductIdentificationService : IProductIdentificationService
 
         var distinctProducts = titleMatches
             .Where(match => match.Score >= _options.MinFuzzyScore)
-            .Where(match => match.End <= best.Start || match.Start >= best.End)
+            .Where(match => best.End > 0 && (match.End <= best.Start || match.Start >= best.End))
             .Select(match => match.Product.Id)
             .Where(id => id != product.Id)
             .Distinct()

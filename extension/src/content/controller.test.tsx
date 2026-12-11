@@ -73,6 +73,30 @@ describe('ContentController', () => {
     expect(badgeRoot('333').textContent).toContain('Zubehör');
   });
 
+  it('cancels pending automatic analyses when stopped', async () => {
+    vi.useFakeTimers();
+    const observers: { callback: IntersectionObserverCallback }[] = [];
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(callback: IntersectionObserverCallback) { observers.push({ callback }); }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    });
+    document.body.innerHTML = searchPage([resultCard('555', 'iPhone 13', '300 €')]);
+    const send = vi.fn<SendMessage>(async () => ({ ok: true, results: [] }));
+    controller = new ContentController(document, { ...DEFAULT_SETTINGS, analysisMode: 'visible' }, send);
+    act(() => controller!.start());
+
+    const host = document.querySelector(`[${HOST_ATTRIBUTE}="555"]`)!;
+    observers[0]!.callback([{ isIntersecting: true, target: host } as unknown as IntersectionObserverEntry], {} as IntersectionObserver);
+    act(() => controller!.updateSettings({ ...DEFAULT_SETTINGS, analysisMode: 'manual' }));
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(send).not.toHaveBeenCalled();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   it('does nothing when disabled', () => {
     document.body.innerHTML = searchPage([resultCard('444', 'iPhone 13', '300 €')]);
     controller = new ContentController(document, { ...DEFAULT_SETTINGS, enabled: false }, vi.fn());

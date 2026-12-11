@@ -38,6 +38,20 @@ describe('ListingScanner', () => {
     scanner.stop();
   });
 
+  it('retries cards whose markup was incomplete during the first scan', async () => {
+    vi.useFakeTimers();
+    document.body.innerHTML = '<ul id="srchrslt-adtable"><li><article data-adid="7"><h3><a href="/s-anzeige/x/7-1-1">iPhone 13</a></h3><div class="flex"></div></article></li></ul>';
+    const found: FoundListing[] = [];
+    const scanner = new ListingScanner(document, (f) => found.push(f), 50);
+    scanner.start();
+    expect(found).toHaveLength(0);
+
+    document.querySelector('article .flex')!.insertAdjacentHTML('beforeend', '<p>300 €</p>');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(found.map((f) => f.listing.listingId)).toEqual(['7']);
+    scanner.stop();
+  });
+
   it('anchors the badge at the price element', () => {
     document.body.innerHTML = searchPage([resultCard('1', 'iPhone 13', '300 € VB', { oldPrice: '350 €' })]);
     const found: FoundListing[] = [];

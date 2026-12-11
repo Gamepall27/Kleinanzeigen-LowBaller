@@ -15,9 +15,30 @@ interface CacheEntry {
 
 const PREFIX = 'analysis:';
 
-/** Cache key includes the price, so a price change triggers a fresh analysis. */
-export function cacheKey(listing: Pick<ListingData, 'listingId' | 'price'>): string {
-  return `${PREFIX}${listing.listingId}:${listing.price ?? 'none'}`;
+/** Small, stable string hash (FNV-1a, 32 bit). */
+function hash(text: string): string {
+  let value = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    value ^= text.charCodeAt(i);
+    value = Math.imul(value, 0x01000193);
+  }
+  return (value >>> 0).toString(36);
+}
+
+/**
+ * Cache key covers everything that influences the valuation (price and content), so a price change
+ * or the richer data of a detail page (full description, attributes) triggers a fresh analysis.
+ */
+export function cacheKey(listing: ListingData): string {
+  const content = JSON.stringify([
+    listing.title,
+    listing.description,
+    listing.priceKind,
+    listing.condition,
+    listing.isWantedAd,
+    Object.entries(listing.attributes).sort(([a], [b]) => a.localeCompare(b)),
+  ]);
+  return `${PREFIX}${listing.listingId}:${listing.price ?? 'none'}:${hash(content)}`;
 }
 
 /** Local browser cache for analysis results with a configurable time to live. */

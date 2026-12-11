@@ -49,6 +49,10 @@ export class ContentController {
   stop(): void {
     this.scanner?.stop();
     this.intersection?.disconnect();
+    // Cancel automatic work that has not started yet (e.g. after switching to manual mode).
+    if (this.visibleTimer) clearTimeout(this.visibleTimer);
+    this.visibleTimer = null;
+    this.pendingVisible = new Set();
     for (const mounted of this.mounted) {
       mounted.root.unmount();
       mounted.host.remove();

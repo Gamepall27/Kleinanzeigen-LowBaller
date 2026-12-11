@@ -34,6 +34,14 @@ describe('AnalysisCache', () => {
     expect((await cache.getMany([listing('1', 600)], 10)).size).toBe(0);
   });
 
+  it('treats richer listing content (detail page) as a new entry', async () => {
+    const cache = new AnalysisCache(memoryStorage());
+    await cache.setMany([{ listing: listing('1'), analysis: analysis('1') }]);
+    const detailed = { ...listing('1'), description: 'Display hat einen Riss.', attributes: { Zustand: 'Defekt' } };
+    expect((await cache.getMany([detailed], 10)).size).toBe(0);
+    expect((await cache.getMany([listing('1')], 10)).size).toBe(1);
+  });
+
   it('clears only analysis entries', async () => {
     const storage = memoryStorage();
     await storage.set({ other: 1 });

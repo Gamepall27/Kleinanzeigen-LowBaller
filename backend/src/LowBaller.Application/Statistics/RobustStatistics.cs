@@ -131,7 +131,11 @@ public static class RobustStatistics
         {
             var value = values[i];
             var outsideFences = iqr > 0 && (value < lowerFence || value > upperFence);
-            var modifiedZ = mad > 0 ? 0.6745 * Math.Abs(value - median) / mad : 0;
+            // With zero dispersion (MAD = 0) any value that differs from the median is infinitely far away;
+            // the minimum relative deviation still protects values close to the median.
+            var modifiedZ = mad > 0
+                ? 0.6745 * Math.Abs(value - median) / mad
+                : value.Equals(median) ? 0 : double.PositiveInfinity;
             var farEnough = median <= 0 || Math.Abs(value - median) / median >= minimumRelativeDeviation;
             flags[i] = farEnough && (outsideFences || modifiedZ > modifiedZThreshold);
         }
