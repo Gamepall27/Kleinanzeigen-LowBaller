@@ -155,6 +155,26 @@ public sealed class ApiTests(WebApplicationFactory<Program> factory) : IClassFix
     }
 
     [Fact]
+    public async Task Fake_ebay_api_values_products_outside_the_catalog_as_simulated()
+    {
+        using var client = factory
+            .WithWebHostBuilder(builder => builder.UseSetting("EBAY_FAKE_API", "true"))
+            .CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/v1/listings/analyze", new { listings = new[] { Listing("3001", "Verkaufe Dyson V11 Absolute top Zustand", 250) } });
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.True(json.RootElement.GetProperty("containsSimulatedData").GetBoolean());
+        var result = json.RootElement.GetProperty("results")[0];
+        Assert.Equal("Analyzed", result.GetProperty("status").GetString());
+        Assert.True(result.GetProperty("isSimulated").GetBoolean());
+        var valuation = result.GetProperty("valuation");
+        Assert.True(valuation.GetProperty("estimatedMarketValue").GetDecimal() > 0);
+        Assert.Equal("eBay-Simulation (simuliert)", valuation.GetProperty("dataSources")[0].GetString());
+    }
+
+    [Fact]
     public async Task OpenApi_document_is_available()
     {
         var document = await _client.GetStringAsync("/openapi/v1.json");

@@ -89,8 +89,27 @@ public static class DependencyInjection
             {
                 options.ClientSecret = configuration["EBAY_CLIENT_SECRET"];
             }
+
+            if (bool.TryParse(configuration["EBAY_FAKE_API"], out var fake) && fake)
+            {
+                options.UseFakeApi = true;
+            }
+
+            if (options.UseFakeApi)
+            {
+                options.ClientId = "simulation";
+                options.ClientSecret = "simulation";
+            }
         });
-        services.AddHttpClient(EbayBrowseMarketDataProvider.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        var useFakeEbay = configuration.GetValue<bool>("MarketData:Ebay:UseFakeApi") || configuration.GetValue<bool>("EBAY_FAKE_API");
+        var ebayClient = services.AddHttpClient(EbayBrowseMarketDataProvider.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(15));
+        if (useFakeEbay)
+        {
+            // Test mode: answers come from the in-process eBay stand-in, nothing is sent to eBay.
+            ebayClient.ConfigurePrimaryHttpMessageHandler(provider =>
+                new FakeEbayApiHandler(provider.GetRequiredService<IProductCatalog>(), provider.GetService<TimeProvider>() ?? TimeProvider.System));
+        }
+
         services.AddSingleton<IMarketDataProvider, EbayBrowseMarketDataProvider>();
 
         // Simulated data is never mixed with real data: once a real source is configured, the simulator is off.
@@ -99,7 +118,8 @@ public static class DependencyInjection
         {
             var hasRealSource = !string.IsNullOrWhiteSpace(configuration["EBAY_CLIENT_ID"] ?? configuration["MarketData:Ebay:ClientId"])
                 || !string.IsNullOrWhiteSpace(configuration["ANTHROPIC_API_KEY"] ?? configuration["Ai:Anthropic:ApiKey"]);
-            if (hasRealSource)
+            // The eBay stand-in replaces the catalog simulator, so simulated prices are not counted twice.
+            if (hasRealSource || useFakeEbay)
             {
                 options.Enabled = false;
             }

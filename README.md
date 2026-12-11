@@ -138,6 +138,7 @@ Modellwahl: Auf einer Laptop-GPU mit 4 GB VRAM braucht `qwen3.5:4b` etwa 10–20
 | `Ai__Anthropic__BlockedDomains__0` | `kleinanzeigen.de` | Von der Websuche ausgeschlossene Domains |
 | `EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET` | leer | Aktiviert die eBay Browse API |
 | `MarketData__Ebay__MarketplaceId` | `EBAY_DE` | eBay-Marktplatz |
+| `EBAY_FAKE_API` (`MarketData__Ebay__UseFakeApi`) | `false` | Testmodus ohne eBay-Schlüssel: ein Ersatz im Backend antwortet wie die eBay Browse API (Token + Suche, gleiches JSON) mit simulierten Angeboten zu jedem Suchbegriff. Ergebnisse sind als **SIM** markiert, der Katalog-Simulator ist dann aus |
 | `MarketData__Mock__Enabled` | `false` | Simulator (nur Entwicklung/Tests; wird bei echten Schlüsseln automatisch abgeschaltet) |
 | `MarketData__CacheDuration` | `06:00:00` | Cache-Dauer pro Produktvariante |
 | `MarketData__ProviderTimeout` | `00:01:30` | Timeout je Datenquelle (KI-Websuche braucht bis zu einer Minute) |
