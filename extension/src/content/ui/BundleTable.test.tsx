@@ -27,10 +27,11 @@ describe('BundleTable', () => {
 describe('SpecRows', () => {
   it('shows each component of a laptop on its own row', async () => {
     const { SpecRows } = await import('./AnalysisPanel');
-    render(<dl><SpecRows specs={{ cpu: 'Intel Core i5 (12. Gen)', gpu: 'NVIDIA RTX 3050', ramGb: 16, storageGb: 512, displayInches: 15.6, refreshRateHz: 144 }} /></dl>);
+    render(<dl><SpecRows specs={{ cpu: 'Intel Core i7-2670QM', cpuScore: 23.4, cpuScoreSource: 'Blender Open Data', gpu: 'NVIDIA RTX 3050', ramGb: 16, storageGb: 512, displayInches: 15.6, refreshRateHz: 144 }} /></dl>);
 
-    expect(screen.getByText('NVIDIA RTX 3050')).toBeTruthy();
+    expect(screen.getByText('NVIDIA RTX 3050 · Leistung unbekannt')).toBeTruthy();
     expect(screen.getByText('16 GB')).toBeTruthy();
+    expect(screen.getByText('Intel Core i7-2670QM · Leistung 23 (Blender Open Data)')).toBeTruthy();
     expect(screen.getByText('15,6 Zoll, 144 Hz')).toBeTruthy();
   });
 });

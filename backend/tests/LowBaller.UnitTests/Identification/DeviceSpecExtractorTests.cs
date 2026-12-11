@@ -2,6 +2,9 @@ using LowBaller.Application.Identification;
 using LowBaller.Application.Valuation;
 using LowBaller.Domain.Products;
 using LowBaller.UnitTests.Support;
+using LowBaller.Application.Abstractions;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace LowBaller.UnitTests.Identification;
 
@@ -15,7 +18,7 @@ public sealed class DeviceSpecExtractorTests
         Assert.Equal("MSI", device.Brand);
         Assert.Equal("Katana GF66", device.ModelLine);
         Assert.Equal("Intel Core i5-12450H", device.Specs.Cpu);
-        Assert.Equal("NVIDIA RTX 3050", device.Specs.Gpu);
+        Assert.Equal("NVIDIA GeForce RTX 3050", device.Specs.Gpu);
         Assert.Equal(16, device.Specs.RamGb);
         Assert.Equal(512, device.Specs.StorageGb);
         Assert.Equal(15.6, device.Specs.DisplayInches);
@@ -30,16 +33,16 @@ public sealed class DeviceSpecExtractorTests
 
         Assert.Null(device.Brand);
         Assert.Equal("Intel Core i5 (12. Gen)", device.Specs.Cpu);
-        Assert.Equal("NVIDIA RTX 3050", device.Specs.Gpu);
+        Assert.Equal("NVIDIA GeForce RTX 3050", device.Specs.Gpu);
         Assert.Equal(16, device.Specs.RamGb);
         Assert.Equal(500, device.Specs.StorageGb);
         Assert.Equal(15.6, device.Specs.DisplayInches);
     }
 
     [Theory]
-    [InlineData("Lenovo Legion 5 Ryzen 7 5800H RTX 3060 16 GB / 1TB", "Lenovo", "Legion 5", "AMD Ryzen 7 5800H", "NVIDIA RTX 3060", 16, 1024)]
-    [InlineData("Dell G15 15,6 Zoll i7-12700H / RTX 3050 Ti / 16 GB / 512GB", "Dell", "G15", "Intel Core i7-12700H", "NVIDIA RTX 3050 Ti", 16, 512)]
-    [InlineData("ASUS TUF Gaming F15 GeForce GTX 1650 Core i5 8GB DDR4", "ASUS", "TUF Gaming F15", "Intel Core i5", "NVIDIA GTX 1650", 8, null)]
+    [InlineData("Lenovo Legion 5 Ryzen 7 5800H RTX 3060 16 GB / 1TB", "Lenovo", "Legion 5", "AMD Ryzen 7 5800H", "NVIDIA GeForce RTX 3060", 16, 1024)]
+    [InlineData("Dell G15 15,6 Zoll i7-12700H / RTX 3050 Ti / 16 GB / 512GB", "Dell", "G15", "Intel Core i7-12700H", "NVIDIA GeForce RTX 3050 Ti", 16, 512)]
+    [InlineData("ASUS TUF Gaming F15 GeForce GTX 1650 Core i5 8GB DDR4", "ASUS", "TUF Gaming F15", "Intel Core i5", "NVIDIA GeForce GTX 1650", 8, null)]
     public void Reads_other_brands(string text, string brand, string line, string cpu, string gpu, int ram, int? storage)
     {
         var device = DeviceSpecExtractor.Describe(text);
@@ -78,8 +81,148 @@ public sealed class DeviceSpecExtractorTests
     }
 }
 
+public sealed class ComponentPerformanceIndexTests
+{
+    [Theory]
+    [InlineData("Intel Core i5-12450H", 50)]
+    [InlineData("Intel Core i7-2670QM", 23)]
+    [InlineData("AMD Ryzen 7 5800H", 60)]
+    public void Processors_come_from_blender_open_data(string cpu, double expected)
+    {
+        var score = ComponentPerformanceIndex.Shared.Processor(cpu);
+
+        Assert.NotNull(score);
+        Assert.False(score.IsEstimate);
+        Assert.Equal("Blender Open Data", score.Source);
+        Assert.InRange(score.Index, expected * 0.85, expected * 1.15);
+    }
+
+    [Fact]
+    public void Laptop_graphics_are_slower_than_desktop_graphics_of_the_same_name()
+    {
+        var laptop = ComponentPerformanceIndex.Shared.Graphics("NVIDIA GeForce RTX 3050", laptop: true)!;
+        var desktop = ComponentPerformanceIndex.Shared.Graphics("NVIDIA GeForce RTX 3050", laptop: false)!;
+        var rtx4060 = ComponentPerformanceIndex.Shared.Graphics("NVIDIA GeForce RTX 4060", laptop: true)!;
+
+        Assert.Equal(45, laptop.Index, 1);
+        Assert.True(desktop.Index > laptop.Index);
+        Assert.InRange(rtx4060.Index, 65, 95);
+    }
+
+    [Fact]
+    public void A_generation_without_model_number_uses_the_median_of_that_generation()
+    {
+        var score = ComponentPerformanceIndex.Shared.Processor("Intel Core i5 (12. Gen)")!;
+
+        Assert.True(score.IsEstimate);
+        Assert.Contains("i5-12xxxH", score.Source, StringComparison.Ordinal);
+        Assert.InRange(score.Index, 40, 65);
+    }
+
+    [Fact]
+    public void Unknown_chips_have_no_score_until_an_estimate_is_added()
+    {
+        var index = new ComponentPerformanceIndex(TestBlenderData());
+        Assert.Null(index.Graphics("NVIDIA GeForce GT 630M", laptop: true));
+
+        index.AddEstimate(ComponentKind.Graphics, "NVIDIA GeForce GT 630M", new ComponentScore(9, "KI-Schätzung", false));
+
+        var score = index.Graphics("NVIDIA GeForce GT 630M", laptop: true)!;
+        Assert.True(score.IsEstimate);
+        Assert.Equal(9, score.Index);
+    }
+
+    [Fact]
+    public void Older_blender_versions_fill_gaps_converted_to_the_newest_scale()
+    {
+        var shared = Enumerable.Range(0, 12).Select(i => ($"Intel Core i5-{8000 + i}H", 10.0 + i, 5)).ToList();
+        var data = new BlenderBenchmarkData("test",
+        [
+            new BlenderVersionData("4.5.0", [.. shared.Select(r => (r.Item1, r.Item2 * 2, 5)), ("Intel Core i5-12450H", 100, 50)], [("NVIDIA GeForce RTX 3050 Laptop GPU", 1000, 50)]),
+            new BlenderVersionData("3.3.0", [.. shared, ("Intel Core i7-2670QM CPU @ 2.20GHz", 15, 3)], []),
+        ]);
+
+        var index = new ComponentPerformanceIndex(data);
+
+        // 15 in the old version is 30 on the new scale: 50 × (30 / 100)^0.55.
+        Assert.Equal(50 * Math.Pow(0.3, ComponentPerformanceIndex.Compression), index.Processor("Intel Core i7-2670QM")!.Index, 3);
+    }
+
+    private static BlenderBenchmarkData TestBlenderData() => new("test",
+    [
+        new BlenderVersionData("4.5.0", [("Intel Core i5-12450H", 100, 50)], [("NVIDIA GeForce RTX 3050 Laptop GPU", 1000, 50)]),
+    ]);
+}
+
 public sealed class DeviceIdentificationTests
 {
+    private const string AcerDescription = """
+        >Vorwort:
+        *Markengerät von Acer
+        *Solider Intel Core i7 QuadCore
+        >Hardware-Details:
+        Gerätebezeichnung: Acer Aspire 5755G-2674G50Mtks
+        Display: 15.6" / LED / WXGA
+        Prozessor: Intel Core i7 2670Qm / QuadCore / 4x bzw. 8x 2.20GHz
+        Arbeitsspeicher: 8GB
+        Grafikkarte 1: Nvidia GeForce GT 630M / 2GB
+        Grafikkarte 2: Intel HD 3000
+        Festplatte: 500GB / 2,5" / Sata HDD
+        """;
+
+    [Fact]
+    public async Task Exact_components_deep_in_the_description_beat_vague_ones_in_the_title()
+    {
+        var listing = TestData.Listing("Notebook Acer Aspire 5755G 15.6 Intel Core i7 8GB GeForceGT Win11", AcerDescription);
+
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(listing, CancellationToken.None);
+
+        Assert.Equal("Acer", result.Manufacturer);
+        Assert.Equal("Aspire 5755G", result.Model);
+        Assert.Equal("Intel Core i7-2670QM", result.Specs!.Cpu);
+        Assert.Equal("Blender Open Data", result.Specs.CpuScoreSource);
+        Assert.Equal("NVIDIA GeForce GT 630M", result.Specs.Gpu);
+        Assert.Equal(8, result.Specs.RamGb);
+        Assert.Equal(500, result.Specs.StorageGb);
+        Assert.Equal(15.6, result.Specs.DisplayInches);
+    }
+
+    [Fact]
+    public async Task The_ai_estimates_chips_missing_from_blender_open_data()
+    {
+        var estimator = new FakeEstimator();
+        var index = new ComponentPerformanceIndex(ComponentPerformanceIndexTestsData.Snapshot);
+        var service = new ProductIdentificationService(
+            TestData.Catalog, Options.Create(new IdentificationOptions()), NullLogger<ProductIdentificationService>.Instance,
+            scoreEstimator: estimator, performanceIndex: index);
+
+        var result = await service.IdentifyAsync(TestData.Listing("Notebook Acer Aspire 5755G 15.6 Intel Core i7 8GB GeForceGT Win11", AcerDescription), CancellationToken.None);
+
+        Assert.Equal(["NVIDIA GeForce GT 630M"], estimator.Asked);
+        Assert.Equal(9, result.Specs!.GpuScore);
+        Assert.StartsWith("KI-Schätzung", result.Specs.GpuScoreSource, StringComparison.Ordinal);
+        Assert.Contains(result.Notes, note => note.Contains("GT 630M nicht in Blender Open Data", StringComparison.Ordinal));
+
+        // Cached in the index: comparable offers with the same chip are scored without asking again.
+        Assert.Equal(9, DeviceSpecExtractor.Describe("Laptop GT 630M i7-2670QM", index: index).Specs.GpuScore);
+    }
+
+    private sealed class FakeEstimator : IComponentScoreEstimator
+    {
+        public List<string> Asked { get; } = [];
+
+        public bool IsEnabled => true;
+
+        public string Name => "KI-Schätzung, Test";
+
+        public Task<ComponentScore?> EstimateAsync(ComponentKind kind, string component, bool laptop, IReadOnlyList<(string Name, double Index)> references, CancellationToken cancellationToken)
+        {
+            Asked.Add(component);
+            Assert.True(references.Count >= 3);
+            return Task.FromResult<ComponentScore?>(new ComponentScore(9, Name, true));
+        }
+    }
+
     [Fact]
     public async Task A_graphics_card_sold_on_its_own_is_not_a_computer()
     {
@@ -119,7 +262,7 @@ public sealed class DeviceComparisonTests
         Model = "Katana GF66",
         Confidence = 0.7,
         Method = IdentificationMethod.FreeText,
-        Specs = DeviceSpecExtractor.Describe("i5-12450H RTX 3050 16GB RAM 512GB SSD").Specs,
+        Specs = DeviceSpecExtractor.Describe("i5-12450H RTX 3050 16GB RAM 512GB SSD", laptop: true).Specs,
     };
 
     [Fact]
@@ -160,5 +303,18 @@ public sealed class DeviceComparisonTests
     public void Very_different_or_unreadable_devices_are_excluded(string title, string reason)
     {
         Assert.Equal(reason, DeviceComparison.Compare(Katana, title).ExclusionReason);
+    }
+}
+
+internal static class ComponentPerformanceIndexTestsData
+{
+    /// <summary>The shipped snapshot, for an index of its own that tests may add estimates to.</summary>
+    public static BlenderBenchmarkData Snapshot { get; } = LoadSnapshot();
+
+    private static BlenderBenchmarkData LoadSnapshot()
+    {
+        using var stream = typeof(ComponentPerformanceIndex).Assembly.GetManifestResourceStream("LowBaller.Application.Valuation.Data.blender-opendata.json")!;
+        using var json = System.Text.Json.JsonDocument.Parse(stream);
+        return ComponentPerformanceIndex.Parse(json.RootElement);
     }
 }

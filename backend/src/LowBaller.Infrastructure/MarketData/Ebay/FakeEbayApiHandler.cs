@@ -130,53 +130,63 @@ internal sealed class FakeEbayApiHandler(IProductCatalog catalog, TimeProvider t
         ("HP", "Victus 15"), ("HP", "Omen 16"), ("Dell", "G15"), ("Gigabyte", "G5"), ("Medion", "Erazer Crawler"),
     ];
 
-    private static readonly (string Gpu, double Score)[] Gpus =
+    private static readonly string[] Gpus =
     [
-        ("GTX 1650", 30), ("RTX 2050", 32), ("RTX 3050", 45), ("RTX 3050 Ti", 50), ("RTX 2060", 52), ("RTX 4050", 66),
-        ("RTX 3060", 68), ("RTX 4060", 78), ("RTX 3070", 82), ("RTX 4070", 88),
+        "GT 630M", "GT 750M", "GTX 960M", "GTX 1050", "GTX 1650", "RTX 2050", "RTX 3050", "RTX 3050 Ti", "RTX 2060",
+        "RTX 4050", "RTX 3060", "RTX 4060", "RTX 3070", "RTX 4070",
     ];
 
-    private static readonly (string Cpu, double Score)[] Cpus =
+    private static readonly string[] Cpus =
     [
-        ("i5-10300H", 34), ("i5-11400H", 38), ("i5-12450H", 50), ("i7-11800H", 51), ("i5-12500H", 50), ("i7-12700H", 63),
-        ("i5-13420H", 54), ("i7-13620H", 67), ("Ryzen 5 5600H", 46), ("Ryzen 7 5800H", 59), ("Ryzen 7 7735HS", 63),
+        "i7-2670QM", "i5-3210M", "i7-4710HQ", "i5-8300H", "i7-8750H", "i5-10300H", "i5-11400H", "i5-12450H", "i7-11800H",
+        "i5-12500H", "i7-12700H", "i5-13420H", "i7-13620H", "Ryzen 5 5600H", "Ryzen 7 5800H", "Ryzen 7 7735HS",
     ];
 
     /// <summary>
     /// Laptop offers for a model search ("MSI Katana GF66": that model in several configurations) or a component search
-    /// ("Laptop RTX 3050 i5": many brands with that or a neighbouring graphics card). Prices follow the components:
-    /// about 120 EUR plus 9.5 EUR per performance point, so stronger devices cost more, as on the real market.
+    /// ("Laptop RTX 3050 i5": many brands with that or a neighbouring graphics card). Prices follow the components'
+    /// Blender Open Data index (about 3.1 × index^1.35 EUR), so stronger devices cost more, as on the real market.
     /// </summary>
     private static void AddComputers(string text, DeviceDescription target, int limit, Random random, DateTimeOffset now, List<object> items)
     {
-        var gpuIndex = target.Specs.Gpu is { } targetGpu
-            ? Math.Max(0, Array.FindIndex(Gpus, g => targetGpu.EndsWith(g.Gpu, StringComparison.OrdinalIgnoreCase)))
-            : 2;
+        // The searched components themselves, then neighbours by performance.
+        var targetGpu = target.Specs.Gpu?.Replace("NVIDIA GeForce ", string.Empty, StringComparison.Ordinal).Replace("AMD Radeon ", string.Empty, StringComparison.Ordinal);
+        var targetCpu = target.Specs.Cpu is { } cpuName && DeviceSpecExtractor.Exactness(cpuName) == 3
+            ? cpuName.Replace("Intel Core ", string.Empty, StringComparison.Ordinal).Replace("AMD ", string.Empty, StringComparison.Ordinal)
+            : null;
+        var gpuNeighbours = Neighbours(Gpus, name => DeviceSpecExtractor.Describe($"Laptop {name}").Specs.GpuScore, target.Specs.GpuScore ?? 45);
+        // Without an exact processor, devices of the graphics chip's era: an old GT 630M comes with an old i7, not a new one.
+        var cpuNeighbours = Neighbours(Cpus, name => DeviceSpecExtractor.Describe(name).Specs.CpuScore, target.Specs.CpuScore ?? (target.Specs.GpuScore is { } gpuScore ? Math.Max(20, gpuScore * 1.1) : 50));
+        if (target.Specs.Cpu is { } family && DeviceSpecExtractor.ShortCpu(family) is { } tier && targetCpu is null)
+        {
+            cpuNeighbours = [.. cpuNeighbours.Where(name => name.StartsWith(tier, StringComparison.OrdinalIgnoreCase)).DefaultIfEmpty(cpuNeighbours[0])];
+        }
+
         var count = Math.Min(limit, 16 + random.Next(0, 8));
         for (var i = 0; i < count; i++)
         {
             var (brand, line) = target.ModelLine is { } modelLine
                 ? (target.Brand ?? "MSI", modelLine)
                 : LaptopModels[random.Next(LaptopModels.Length)];
-            // Model searches show other configurations of the model; component searches mostly the same graphics card.
-            var step = target.ModelLine is not null ? random.Next(-1, 3) : random.Next(0, 10) switch { < 6 => 0, < 8 => 1, _ => -1 };
-            var (gpu, gpuScore) = Gpus[Math.Clamp(gpuIndex + step, 0, Gpus.Length - 1)];
-            var (cpu, cpuScore) = PickCpu(target.Specs.Cpu, random);
-            var ram = random.Next(0, 4) == 0 ? 8 : random.Next(0, 4) == 0 ? 32 : 16;
+            // Model searches show other configurations of the model; component searches mostly the same components.
+            var sameComponents = random.Next(0, 10) < (target.ModelLine is null ? 6 : 4);
+            var gpu = sameComponents && targetGpu is not null ? targetGpu : gpuNeighbours[random.Next(Math.Min(3, gpuNeighbours.Length))];
+            var cpu = sameComponents && targetCpu is not null ? targetCpu : cpuNeighbours[random.Next(Math.Min(3, cpuNeighbours.Length))];
+            var ram = target.Specs.RamGb is { } targetRam && random.Next(0, 2) == 0 ? targetRam : random.Next(0, 4) == 0 ? 8 : 16;
             var storage = random.Next(0, 3) == 0 ? "1TB" : "512GB";
-            var performance = (0.6 * gpuScore) + (0.4 * cpuScore);
-            var (conditionId, condition, factor, _) = PickCondition(random);
-            var price = (120 + performance * 9.5) * Math.Pow(ram / 16.0, 0.12) * factor * (0.9 + random.NextDouble() * 0.2);
             var title = (i % 3) switch
             {
                 0 => $"{brand} {line} Gaming Laptop {cpu} {gpu} {ram}GB RAM {storage} SSD",
                 1 => $"{brand} {line} 15,6 Zoll {cpu} / {gpu} / {ram} GB / {storage}",
-                _ => $"Gaming Notebook {brand} {line} - {gpu}, {cpu}, {ram}GB RAM - {condition}",
+                _ => $"Notebook {brand} {line} - {gpu}, {cpu}, {ram}GB RAM",
             };
-            items.Add(Item(text, i, title, price, conditionId, condition, random, now));
+            var performance = DeviceSpecExtractor.Describe(title, laptop: true).Specs.PerformanceScore ?? 40;
+            var (conditionId, condition, factor, _) = PickCondition(random);
+            var price = Math.Max(40, 3.1 * Math.Pow(performance, 1.35)) * Math.Pow(ram / 16.0, 0.12) * factor * (0.9 + random.NextDouble() * 0.2);
+            items.Add(Item(text, i, i % 3 == 2 ? $"{title} - {condition}" : title, price, conditionId, condition, random, now));
         }
 
-        var anchor = 120 + (((0.6 * Gpus[gpuIndex].Score) + 20) * 9.5);
+        var anchor = 3.1 * Math.Pow(target.Specs.PerformanceScore ?? 40, 1.35);
         (string Title, double Price, string ConditionId, string Condition)[] noise =
         [
             ($"Netzteil Ladegerät 180W für {text}", 35, "1000", "Neu"),
@@ -188,13 +198,11 @@ internal sealed class FakeEbayApiHandler(IProductCatalog catalog, TimeProvider t
             items.Add(Item(text, 100 + i, title, price, conditionId, condition, random, now));
         }
 
-        static (string, double) PickCpu(string? target, Random random)
-        {
-            var tier = target is null ? null : DeviceSpecExtractor.ShortCpu(target);
-            var candidates = tier is null ? Cpus : Cpus.Where(c => c.Cpu.StartsWith(tier, StringComparison.OrdinalIgnoreCase)).ToArray();
-            candidates = candidates.Length > 0 ? candidates : Cpus;
-            return candidates[random.Next(candidates.Length)];
-        }
+        static string[] Neighbours(string[] names, Func<string, double?> score, double target) =>
+            [.. names.Select(name => (name, value: score(name)))
+                .Where(entry => entry.value is not null)
+                .OrderBy(entry => Math.Abs(Math.Log(entry.value!.Value / target)))
+                .Select(entry => entry.name)];
     }
 
     private static object Item(string text, int index, string title, double price, string conditionId, string condition, Random random, DateTimeOffset now)

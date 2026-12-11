@@ -6,7 +6,14 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace LowBaller.IntegrationTests;
 
-public sealed class ApiTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+/// <summary>The API without network access at start: the Blender Open Data snapshot is used as shipped.</summary>
+public sealed class OfflineApiFactory : WebApplicationFactory<Program>
+{
+    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+        builder.UseSetting("BlenderOpenData:RefreshOnline", "false");
+}
+
+public sealed class ApiTests(OfflineApiFactory factory) : IClassFixture<OfflineApiFactory>
 {
     // The simulator is off by default; the API tests use it because they run without real credentials.
     private readonly HttpClient _client = factory
@@ -193,7 +200,7 @@ public sealed class ApiTests(WebApplicationFactory<Program> factory) : IClassFix
         Assert.Equal("MSI", product.GetProperty("manufacturer").GetString());
         Assert.Equal(modelLine ?? "Gaming-Laptop", product.GetProperty("model").GetString());
         var specs = product.GetProperty("specs");
-        Assert.Equal("NVIDIA RTX 3050", specs.GetProperty("gpu").GetString());
+        Assert.Equal("NVIDIA GeForce RTX 3050", specs.GetProperty("gpu").GetString());
         Assert.Equal(16, specs.GetProperty("ramGb").GetInt32());
 
         // A used i5/RTX 3050 gaming laptop is worth several hundred euros, not 70.

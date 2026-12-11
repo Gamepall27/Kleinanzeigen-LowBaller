@@ -36,6 +36,11 @@ export type PricePointType = 'Sold' | 'ActiveListing' | 'Dealer' | 'New' | 'Refu
 export interface DeviceSpecs {
   cpu?: string;
   gpu?: string;
+  /** Relative performance index (i5-12450H = 50, laptop RTX 3050 = 45). */
+  cpuScore?: number;
+  cpuScoreSource?: string;
+  gpuScore?: number;
+  gpuScoreSource?: string;
   ramGb?: number;
   storageGb?: number;
   displayInches?: number;

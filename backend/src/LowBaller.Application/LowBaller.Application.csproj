@@ -12,4 +12,8 @@
   <ItemGroup>
     <InternalsVisibleTo Include="LowBaller.UnitTests" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Blender Open Data (opendata.blender.org), CC0 1.0: median render scores of processors and graphics chips. -->
+    <EmbeddedResource Include="Valuation\Data\blender-opendata.json" LogicalName="LowBaller.Application.Valuation.Data.blender-opendata.json" />
+  </ItemGroup>
 </Project>

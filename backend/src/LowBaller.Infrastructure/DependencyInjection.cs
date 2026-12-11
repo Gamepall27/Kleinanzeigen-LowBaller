@@ -1,4 +1,5 @@
 using LowBaller.Application.Abstractions;
+using LowBaller.Application.Valuation;
 using LowBaller.Application.Caching;
 using LowBaller.Infrastructure.Ai;
 using LowBaller.Infrastructure.Caching;
@@ -67,6 +68,11 @@ public static class DependencyInjection
         });
         services.AddHttpClient(OllamaProductExtractionProvider.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan);
         services.AddSingleton<OllamaProductExtractionProvider>();
+        services.AddSingleton<IComponentScoreEstimator, OllamaComponentScoreEstimator>();
+        services.AddSingleton(ComponentPerformanceIndex.Shared);
+        services.Configure<BlenderOpenDataOptions>(configuration.GetSection(BlenderOpenDataOptions.SectionName));
+        services.AddHttpClient(BlenderOpenDataRefreshService.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
+        services.AddHostedService<BlenderOpenDataRefreshService>();
 
         // One recognition provider: the local model when configured (free), otherwise Claude.
         services.AddSingleton<IProductExtractionAiProvider>(provider =>

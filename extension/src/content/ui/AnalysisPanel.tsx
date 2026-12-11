@@ -93,9 +93,11 @@ const formatStorage = (gb: number) => (gb >= 1024 && gb % 1024 === 0 ? `${gb / 1
 
 /** Configuration of a laptop or PC, one row per component. */
 export function SpecRows({ specs }: { specs: DeviceSpecs }) {
+  const withScore = (name?: string, score?: number, source?: string) =>
+    name && (score != null ? `${name} · Leistung ${Math.round(score)} (${source ?? 'Blender Open Data'})` : `${name} · Leistung unbekannt`);
   const rows: [string, string | undefined][] = [
-    ['Prozessor', specs.cpu],
-    ['Grafik', specs.gpu],
+    ['Prozessor', withScore(specs.cpu, specs.cpuScore, specs.cpuScoreSource)],
+    ['Grafik', withScore(specs.gpu, specs.gpuScore, specs.gpuScoreSource)],
     ['Arbeitsspeicher', specs.ramGb != null ? `${specs.ramGb} GB` : undefined],
     ['Speicher', specs.storageGb != null ? formatStorage(specs.storageGb) : undefined],
     ['Display', specs.displayInches != null ? `${String(specs.displayInches).replace('.', ',')} Zoll${specs.refreshRateHz ? `, ${specs.refreshRateHz} Hz` : ''}` : undefined],

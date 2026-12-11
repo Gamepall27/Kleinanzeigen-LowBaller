@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using LowBaller.Application.Valuation;
 using LowBaller.Domain.Products;
 
 namespace LowBaller.Application.Identification;
@@ -38,51 +39,74 @@ public static partial class DeviceSpecExtractor
         ("Fujitsu", ["Lifebook"]),
     ];
 
-    /// <summary>Laptop GPU performance index (rough, relative; RTX 3050 = 45).</summary>
-    private static readonly Dictionary<string, double> GpuScores = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["MX 150"] = 9, ["MX 250"] = 10, ["MX 350"] = 11, ["MX 450"] = 14, ["MX 550"] = 16, ["MX 570"] = 18,
-        ["GTX 1050"] = 20, ["GTX 1050 Ti"] = 24, ["GTX 1060"] = 33, ["GTX 1070"] = 42, ["GTX 1080"] = 50,
-        ["GTX 1650"] = 30, ["GTX 1650 Ti"] = 32, ["GTX 1660 Ti"] = 42,
-        ["RTX 2050"] = 32, ["RTX 2060"] = 52, ["RTX 2070"] = 62, ["RTX 2070 Super"] = 66, ["RTX 2080"] = 72, ["RTX 2080 Super"] = 76,
-        ["RTX 3050"] = 45, ["RTX 3050 Ti"] = 50, ["RTX 3060"] = 68, ["RTX 3070"] = 82, ["RTX 3070 Ti"] = 88, ["RTX 3080"] = 95, ["RTX 3080 Ti"] = 105,
-        ["RTX 4050"] = 66, ["RTX 4060"] = 78, ["RTX 4070"] = 88, ["RTX 4080"] = 118, ["RTX 4090"] = 138,
-        ["RTX 5050"] = 74, ["RTX 5060"] = 92, ["RTX 5070"] = 105, ["RTX 5070 Ti"] = 122, ["RTX 5080"] = 140, ["RTX 5090"] = 160,
-        ["RX 5500M"] = 35, ["RX 5600M"] = 50, ["RX 6500M"] = 38, ["RX 6600M"] = 68, ["RX 6650M"] = 72, ["RX 6700M"] = 80,
-        ["RX 6800M"] = 92, ["RX 6850M XT"] = 98, ["RX 7600S"] = 70, ["RX 7600M"] = 74, ["RX 7600M XT"] = 80, ["RX 7700S"] = 82,
-    };
-
-    public static DeviceDescription Describe(string? text)
+    /// <summary>
+    /// Reads a text. Component scores come from <paramref name="index"/> (default: the shared Blender Open Data index);
+    /// <paramref name="laptop"/> tells laptop from desktop graphics where the text itself does not.
+    /// </summary>
+    public static DeviceDescription Describe(string? text, bool? laptop = null, ComponentPerformanceIndex? index = null)
     {
         var source = text ?? string.Empty;
         var (brand, modelLine) = FindBrandAndLine(source);
-        var gpu = FindGpu(source);
-        var cpu = FindCpu(source, brand == "Apple" || AppleRegex().IsMatch(source));
+        var mentionsLaptop = LaptopRegex().IsMatch(source);
         var specs = new DeviceSpecs
         {
-            Cpu = cpu?.Name,
-            CpuScore = cpu?.Score,
-            Gpu = gpu?.Name,
-            GpuScore = gpu?.Score,
+            Cpu = FindCpu(source, brand == "Apple" || AppleRegex().IsMatch(source)),
+            Gpu = FindGpu(source),
             RamGb = FindRam(source),
             StorageGb = FindStorage(source),
             DisplayInches = FindDisplay(source),
             RefreshRateHz = RefreshRegex().Match(source) is { Success: true } hz && int.TryParse(hz.Groups["hz"].Value, CultureInfo.InvariantCulture, out var rate) && rate is >= 60 and <= 500 ? rate : null,
         };
-        return new DeviceDescription(brand, modelLine, specs, LaptopRegex().IsMatch(source));
+        var isLaptop = laptop ?? (mentionsLaptop || specs.DisplayInches is not null || (specs.Gpu?.EndsWith('M') ?? false));
+        return new DeviceDescription(brand, modelLine, WithScores(specs, isLaptop, index), mentionsLaptop);
     }
 
-    /// <summary>Merges two descriptions field by field; <paramref name="primary"/> wins.</summary>
-    public static DeviceSpecs Merge(DeviceSpecs primary, DeviceSpecs secondary) => new()
+    /// <summary>Looks up the performance index of processor and graphics chip.</summary>
+    public static DeviceSpecs WithScores(DeviceSpecs specs, bool laptop, ComponentPerformanceIndex? index = null)
     {
-        Cpu = primary.Cpu ?? secondary.Cpu,
-        CpuScore = primary.Cpu is not null ? primary.CpuScore : secondary.CpuScore,
-        Gpu = primary.Gpu ?? secondary.Gpu,
-        GpuScore = primary.Gpu is not null ? primary.GpuScore : secondary.GpuScore,
-        RamGb = primary.RamGb ?? secondary.RamGb,
-        StorageGb = primary.StorageGb ?? secondary.StorageGb,
-        DisplayInches = primary.DisplayInches ?? secondary.DisplayInches,
-        RefreshRateHz = primary.RefreshRateHz ?? secondary.RefreshRateHz,
+        ArgumentNullException.ThrowIfNull(specs);
+        var table = index ?? ComponentPerformanceIndex.Shared;
+        var cpu = specs.Cpu is null ? null : table.Processor(specs.Cpu);
+        var gpu = specs.Gpu is null ? null : table.Graphics(specs.Gpu, laptop);
+        return specs with
+        {
+            CpuScore = cpu?.Index,
+            CpuScoreSource = cpu?.Source,
+            GpuScore = gpu?.Index,
+            GpuScoreSource = gpu?.Source,
+        };
+    }
+
+    /// <summary>
+    /// Merges two descriptions field by field. The more exact component wins: "Intel Core i7-2670QM" deep down in the
+    /// description beats "Intel Core i7" in the title; otherwise <paramref name="primary"/> wins.
+    /// </summary>
+    public static DeviceSpecs Merge(DeviceSpecs primary, DeviceSpecs secondary)
+    {
+        var cpuFromSecondary = Exactness(secondary.Cpu) > Exactness(primary.Cpu);
+        var gpuFromSecondary = Exactness(secondary.Gpu) > Exactness(primary.Gpu);
+        return new()
+        {
+            Cpu = cpuFromSecondary ? secondary.Cpu : primary.Cpu,
+            CpuScore = cpuFromSecondary ? secondary.CpuScore : primary.CpuScore,
+            CpuScoreSource = cpuFromSecondary ? secondary.CpuScoreSource : primary.CpuScoreSource,
+            Gpu = gpuFromSecondary ? secondary.Gpu : primary.Gpu,
+            GpuScore = gpuFromSecondary ? secondary.GpuScore : primary.GpuScore,
+            GpuScoreSource = gpuFromSecondary ? secondary.GpuScoreSource : primary.GpuScoreSource,
+            RamGb = primary.RamGb ?? secondary.RamGb,
+            StorageGb = primary.StorageGb ?? secondary.StorageGb,
+            DisplayInches = primary.DisplayInches ?? secondary.DisplayInches,
+            RefreshRateHz = primary.RefreshRateHz ?? secondary.RefreshRateHz,
+        };
+    }
+
+    /// <summary>0 = none, 1 = family only ("Intel Core i7", "AMD Ryzen 7"), 2 = generation, 3 = exact model number.</summary>
+    public static int Exactness(string? component) => component switch
+    {
+        null => 0,
+        _ when ExactModelRegex().IsMatch(component) => 3,
+        _ when component.Contains("Gen)", StringComparison.Ordinal) => 2,
+        _ => 1,
     };
 
     /// <summary>
@@ -93,7 +117,7 @@ public static partial class DeviceSpecExtractor
         var parts = new List<string> { laptop ? "Laptop" : "PC" };
         if (specs.Gpu is not null)
         {
-            parts.Add(specs.Gpu.Replace("NVIDIA ", string.Empty, StringComparison.Ordinal).Replace("AMD ", string.Empty, StringComparison.Ordinal));
+            parts.Add(specs.Gpu.Replace("NVIDIA GeForce ", string.Empty, StringComparison.Ordinal).Replace("AMD Radeon ", string.Empty, StringComparison.Ordinal));
         }
 
         if (specs.Cpu is not null && ShortCpu(specs.Cpu) is { } shortCpu)
@@ -169,91 +193,61 @@ public static partial class DeviceSpecExtractor
         static string Canonical(string line) => line;
     }
 
-    private static (string Name, double? Score)? FindGpu(string text)
+    private static string? FindGpu(string text)
     {
         if (NvidiaRegex().Match(text) is { Success: true } nvidia)
         {
             var series = nvidia.Groups["series"].Value.ToUpperInvariant();
+            var mobile = nvidia.Groups["mobile"].Success ? "M" : string.Empty;
             var suffix = nvidia.Groups["suffix"].Value switch
             {
                 { Length: 0 } => string.Empty,
                 var s when s.Equals("ti", StringComparison.OrdinalIgnoreCase) => " Ti",
                 _ => " Super",
             };
-            var key = $"{series} {nvidia.Groups["number"].Value}{suffix}";
-            return ($"NVIDIA {key}", GpuScores.TryGetValue(key, out var score) ? score : null);
+            return $"NVIDIA GeForce {series} {nvidia.Groups["number"].Value}{mobile}{suffix}";
         }
 
         if (RadeonRegex().Match(text) is { Success: true } radeon)
         {
-            var key = $"RX {radeon.Groups["number"].Value}{radeon.Groups["suffix"].Value.ToUpperInvariant()}".Trim();
-            var score = GpuScores.TryGetValue(key, out var s) ? s : GpuScores.TryGetValue(key + "M", out var m) ? m : (double?)null;
-            return ($"AMD Radeon {key}", score);
+            var suffix = string.Concat(radeon.Groups["suffix"].Value.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
+            return $"AMD Radeon RX {radeon.Groups["number"].Value}{(suffix.EndsWith("XT", StringComparison.Ordinal) && suffix.Length > 2 ? suffix[..^2] + " XT" : suffix)}".Trim();
         }
 
         return null;
     }
 
-    private static (string Name, double? Score)? FindCpu(string text, bool apple)
+    private static string? FindCpu(string text, bool apple)
     {
         if (IntelModelRegex().Match(text) is { Success: true } intelModel)
         {
-            var tier = int.Parse(intelModel.Groups["tier"].Value, CultureInfo.InvariantCulture);
-            var number = intelModel.Groups["number"].Value;
-            var suffix = intelModel.Groups["suffix"].Value.ToUpperInvariant();
-            // 5 digits (12450H) or 4 digits with G graphics (1135G7) carry a two-digit generation.
-            var twoDigitGeneration = number.Length == 5 || (number.StartsWith('1') && suffix.StartsWith('G'));
-            var generation = int.Parse(twoDigitGeneration ? number[..2] : number[..1], CultureInfo.InvariantCulture);
-            return ($"Intel Core i{tier}-{number}{suffix}", IntelScore(tier, generation, suffix));
-        }
-
-        if (IntelGenerationRegex().Match(text) is { Success: true } intelGen)
-        {
-            var tier = int.Parse(intelGen.Groups["tier"].Value, CultureInfo.InvariantCulture);
-            var generation = int.Parse(intelGen.Groups["gen"].Value, CultureInfo.InvariantCulture);
-            return ($"Intel Core i{tier} ({generation}. Gen)", IntelScore(tier, generation, string.Empty));
+            return $"Intel Core i{intelModel.Groups["tier"].Value}-{intelModel.Groups["number"].Value}{intelModel.Groups["suffix"].Value.ToUpperInvariant()}";
         }
 
         if (CoreUltraRegex().Match(text) is { Success: true } ultra)
         {
-            var tier = int.Parse(ultra.Groups["tier"].Value, CultureInfo.InvariantCulture);
-            return ($"Intel Core Ultra {tier} {ultra.Groups["number"].Value.ToUpperInvariant()}".Trim(), tier switch { 5 => 58, 7 => 70, _ => 82 });
+            return $"Intel Core Ultra {ultra.Groups["tier"].Value} {ultra.Groups["number"].Value.ToUpperInvariant()}".Trim();
         }
 
         if (RyzenRegex().Match(text) is { Success: true } ryzen)
         {
-            var tier = int.Parse(ryzen.Groups["tier"].Value, CultureInfo.InvariantCulture);
             var number = ryzen.Groups["number"].Value.ToUpperInvariant();
-            double score = TierBase(tier);
-            if (number.Length >= 4 && char.IsDigit(number[0]))
-            {
-                score += (number[0] - '4') * 4;
-            }
-
-            return ($"AMD Ryzen {tier}{(number.Length > 0 ? " " + number : string.Empty)}", score);
+            return $"AMD Ryzen {ryzen.Groups["tier"].Value}{(number.Length > 0 ? " " + number : string.Empty)}";
         }
 
         if (apple && AppleChipRegex().Match(text) is { Success: true } chip)
         {
-            var generation = int.Parse(chip.Groups["gen"].Value, CultureInfo.InvariantCulture);
             var variant = chip.Groups["variant"].Value;
-            var score = 52 + (generation * 8) + (variant.Equals("Pro", StringComparison.OrdinalIgnoreCase) ? 15 : variant.Length > 0 ? 25 : 0);
-            return ($"Apple M{generation}{(variant.Length > 0 ? " " + CultureInfo.InvariantCulture.TextInfo.ToTitleCase(variant.ToLowerInvariant()) : string.Empty)}", score);
+            return $"Apple M{chip.Groups["gen"].Value}{(variant.Length > 0 ? " " + CultureInfo.InvariantCulture.TextInfo.ToTitleCase(variant.ToLowerInvariant()) : string.Empty)}";
         }
 
-        if (IntelTierRegex().Match(text) is { Success: true } intelTier)
+        if (IntelGenerationRegex().Match(text) is { Success: true } intelGen)
         {
-            var tier = int.Parse(intelTier.Groups["tier"].Value, CultureInfo.InvariantCulture);
-            return ($"Intel Core i{tier}", TierBase(tier));
+            return $"Intel Core i{intelGen.Groups["tier"].Value} ({int.Parse(intelGen.Groups["gen"].Value, CultureInfo.InvariantCulture)}. Gen)";
         }
 
-        return null;
+        return IntelTierRegex().Match(text) is { Success: true } intelTier ? $"Intel Core i{intelTier.Groups["tier"].Value}" : null;
     }
-
-    private static double TierBase(int tier) => tier switch { 3 => 30, 5 => 42, 7 => 55, _ => 68 };
-
-    private static double IntelScore(int tier, int generation, string suffix) =>
-        TierBase(tier) + (Math.Clamp(generation, 6, 15) - 10) * 4 + (suffix.Contains("HX", StringComparison.Ordinal) ? 8 : suffix.StartsWith('U') ? -8 : 0);
 
     private static int? FindRam(string text)
     {
@@ -316,13 +310,19 @@ public static partial class DeviceSpecExtractor
     private static double? FindDisplay(string text)
     {
         var match = DisplayRegex().Match(text);
+        if (!match.Success)
+        {
+            // "Display: 15.6 / LED" without a unit, as in spec lists.
+            match = DisplayLabelRegex().Match(text);
+        }
+
         return match.Success && double.TryParse(match.Groups["size"].Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var inches)
             && inches is >= 10 and <= 21
                 ? inches
                 : null;
     }
 
-    [GeneratedRegex(@"(?<![\p{L}])(?:nvidia\s*)?(?:geforce\s*)?(?<series>RTX|GTX|MX)\s*-?\s*(?<number>\d{3,4})(?:\s*(?<suffix>Ti|Super))?(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\p{L}])(?:nvidia\s*)?(?:geforce\s*)?(?<series>RTX|GTX|GT|MX)\s*-?\s*(?<number>\d{3,4})(?<mobile>M(?![\p{L}]))?(?:\s*(?<suffix>Ti|Super))?(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NvidiaRegex();
 
     [GeneratedRegex(@"(?<![\p{L}])(?:amd\s*)?(?:radeon\s*)?RX\s*-?\s*(?<number>\d{4})\s*(?<suffix>M\s*XT|M|S|XT)?(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -358,8 +358,11 @@ public static partial class DeviceSpecExtractor
     [GeneratedRegex(@"(?<![\d.,])(?<gb>\d{1,4})\s*(?<unit>GB|TB)(?!\s*(?:DDR|RAM|Arbeitsspeicher|VRAM|GDDR))", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex BareGigabyteRegex();
 
-    [GeneratedRegex(@"(?<size>\d{2}(?:[.,]\d)?)\s*(?:Zoll|""|''|”|inch|-Zoll)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<size>\d{2}(?:[.,]\d)?)\s*(?:Zoll|""|''|”|“|″|inch|-Zoll)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DisplayRegex();
+
+    [GeneratedRegex(@"(?:Display|Bildschirm|Bildschirmgröße|Diagonale)\s*:\s*(?<size>\d{2}(?:[.,]\d)?)(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DisplayLabelRegex();
 
     [GeneratedRegex(@"(?<hz>\d{2,3})\s*Hz", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RefreshRegex();
@@ -369,6 +372,9 @@ public static partial class DeviceSpecExtractor
 
     [GeneratedRegex(@"^(?:RTX|GTX|MX|RX|i[3579]|\d+\s*(?:GB|TB|Hz|Zoll)|DDR\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SpecTokenRegex();
+
+    [GeneratedRegex(@"\d{3,5}|Ryzen \d \d{4}|Apple M\d", RegexOptions.CultureInvariant)]
+    private static partial Regex ExactModelRegex();
 
     [GeneratedRegex(@"i[3579]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex IntelShortRegex();

@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using LowBaller.Application.Abstractions;
 using LowBaller.Application.Caching;
+using LowBaller.Application.Valuation;
 using LowBaller.Domain.Listings;
 using LowBaller.Domain.Products;
 using Microsoft.Extensions.Logging;
@@ -32,6 +34,8 @@ public sealed class ProductIdentificationService : IProductIdentificationService
     private readonly IProductCatalog _catalog;
     private readonly IProductExtractionAiProvider? _aiProvider;
     private readonly ICacheService? _cache;
+    private readonly IComponentScoreEstimator? _scoreEstimator;
+    private readonly ComponentPerformanceIndex _performanceIndex;
     private readonly IdentificationOptions _options;
     private readonly ILogger<ProductIdentificationService> _logger;
     private readonly IReadOnlyList<(CatalogProduct Product, string[] Tokens)> _aliases;
@@ -42,8 +46,12 @@ public sealed class ProductIdentificationService : IProductIdentificationService
         IOptions<IdentificationOptions> options,
         ILogger<ProductIdentificationService> logger,
         IProductExtractionAiProvider? aiProvider = null,
-        ICacheService? cache = null)
+        ICacheService? cache = null,
+        IComponentScoreEstimator? scoreEstimator = null,
+        ComponentPerformanceIndex? performanceIndex = null)
     {
+        _scoreEstimator = scoreEstimator;
+        _performanceIndex = performanceIndex ?? ComponentPerformanceIndex.Shared;
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(options);
         _catalog = catalog;
@@ -68,7 +76,68 @@ public sealed class ProductIdentificationService : IProductIdentificationService
     {
         ArgumentNullException.ThrowIfNull(listing);
         var product = await IdentifyProductAsync(listing, cancellationToken).ConfigureAwait(false);
-        return WithDeviceSpecs(product, listing);
+        product = WithDeviceSpecs(product, listing, _performanceIndex);
+        return await EstimateMissingScoresAsync(product, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// A processor or graphics chip named exactly but missing from Blender Open Data is placed by the AI among
+    /// benchmarked reference components. The estimate is cached for all later listings and marked as an estimate.
+    /// Family names ("Intel Core i7") are not estimated: their performance spans a decade of chips.
+    /// </summary>
+    private async Task<ProductIdentification> EstimateMissingScoresAsync(ProductIdentification product, CancellationToken cancellationToken)
+    {
+        if (product.Specs is not { } specs || _scoreEstimator is not { IsEnabled: true })
+        {
+            return product;
+        }
+
+        var laptop = product.Category == ProductCategory.Laptop;
+        var notes = new List<string>();
+        foreach (var (kind, name, score) in new[] { (ComponentKind.Processor, specs.Cpu, specs.CpuScore), (ComponentKind.Graphics, specs.Gpu, specs.GpuScore) })
+        {
+            if (name is null || score is not null || DeviceSpecExtractor.Exactness(name) < 3)
+            {
+                continue;
+            }
+
+            var cacheKey = $"component-score:v1:{kind}:{ComponentPerformanceIndex.Key(name)}:{(laptop ? "laptop" : "desktop")}";
+            ComponentScore? estimate = null;
+            try
+            {
+                estimate = _cache is null ? null : await _cache.GetAsync<ComponentScore>(cacheKey, cancellationToken).ConfigureAwait(false);
+                if (estimate is null)
+                {
+                    estimate = await _scoreEstimator.EstimateAsync(kind, name, laptop, _performanceIndex.References(kind), cancellationToken).ConfigureAwait(false);
+                    if (estimate is not null && _cache is not null)
+                    {
+                        await _cache.SetAsync(cacheKey, estimate, TimeSpan.FromDays(180), cancellationToken).ConfigureAwait(false);
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogWarning(exception, "Performance estimate for {Component} failed", name);
+            }
+
+            if (estimate is null)
+            {
+                notes.Add($"Leistung von {name} ist unbekannt (nicht in Blender Open Data); verglichen wird über die übrigen Komponenten.");
+                continue;
+            }
+
+            _performanceIndex.AddEstimate(kind, name, estimate);
+            notes.Add(string.Create(CultureInfo.GetCultureInfo("de-DE"),
+                $"Leistung von {name} nicht in Blender Open Data – geschätzt: Index {estimate.Index:0} ({estimate.Source})."));
+        }
+
+        return notes.Count == 0 ? product : product with
+        {
+            Specs = DeviceSpecExtractor.WithScores(specs, laptop, _performanceIndex),
+            // An estimated component makes the comparison less certain.
+            Confidence = Math.Round(product.Confidence * (notes.Any(note => note.Contains("geschätzt", StringComparison.Ordinal)) ? 0.9 : 0.85), 2),
+            Notes = [.. product.Notes, .. notes],
+        };
     }
 
     /// <summary>
@@ -76,17 +145,17 @@ public sealed class ProductIdentificationService : IProductIdentificationService
     /// SSD, display) read from title, description and details; title values win over the description. The device
     /// is then compared with devices of similarly strong components instead of by its title text.
     /// </summary>
-    internal static ProductIdentification WithDeviceSpecs(ProductIdentification product, ListingSnapshot listing)
+    internal static ProductIdentification WithDeviceSpecs(ProductIdentification product, ListingSnapshot listing, ComponentPerformanceIndex? index = null)
     {
         if (product.IsAccessoryOnly || (product.IsIdentified && !product.IsDynamicProduct))
         {
             return product;
         }
 
-        var title = DeviceSpecExtractor.Describe(listing.Title);
-        var details = DeviceSpecExtractor.Describe($"{listing.Description} {string.Join(' ', listing.Attributes.Values)}");
-        var specs = DeviceSpecExtractor.Merge(title.Specs, details.Specs);
-        if (!specs.HasProcessorOrGraphics)
+        var title = DeviceSpecExtractor.Describe(listing.Title, index: index);
+        var details = DeviceSpecExtractor.Describe($"{listing.Description} {string.Join(' ', listing.Attributes.Values)}", index: index);
+        var mergedSpecs = DeviceSpecExtractor.Merge(title.Specs, details.Specs);
+        if (!mergedSpecs.HasProcessorOrGraphics)
         {
             return product;
         }
@@ -94,13 +163,15 @@ public sealed class ProductIdentificationService : IProductIdentificationService
         // A graphics card or processor sold on its own stays that product; a laptop or a device with both is a computer.
         var isComputer = product.Category == ProductCategory.Laptop || title.MentionsLaptop
             || (product.Category == ProductCategory.Unknown && details.MentionsLaptop)
-            || (specs.Cpu is not null && (specs.Gpu is not null || specs.RamGb is not null));
+            || (mergedSpecs.Cpu is not null && (mergedSpecs.Gpu is not null || mergedSpecs.RamGb is not null));
         if (!isComputer)
         {
             return product;
         }
 
-        var laptop = title.MentionsLaptop || details.MentionsLaptop || product.Category == ProductCategory.Laptop || specs.DisplayInches is not null;
+        var laptop = title.MentionsLaptop || details.MentionsLaptop || product.Category == ProductCategory.Laptop || mergedSpecs.DisplayInches is not null;
+        var specs = DeviceSpecExtractor.WithScores(mergedSpecs, laptop, index);
+
         var brand = title.Brand ?? details.Brand
             ?? (product.Manufacturer is { Length: > 0 } manufacturer && !DeviceSpecExtractor.LooksLikeSpecList(manufacturer) ? manufacturer : null);
         var line = title.ModelLine ?? details.ModelLine;

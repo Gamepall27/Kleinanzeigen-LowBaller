@@ -201,3 +201,38 @@ public sealed class OllamaProductExtractionProviderTests
         }
     }
 }
+
+public sealed class OllamaComponentScoreEstimatorTests
+{
+    private static readonly (string, double)[] References = [("NVIDIA GeForce 940MX", 14), ("NVIDIA GeForce GTX 1650", 27), ("NVIDIA GeForce RTX 3050", 45)];
+
+    [Fact]
+    public void Accepts_a_plausible_estimate_and_names_the_closest_reference()
+    {
+        var score = LowBaller.Infrastructure.Ai.OllamaComponentScoreEstimator.Parse(
+            """{ "known": true, "index": 8.5, "closest_reference": "NVIDIA GeForce 940MX" }""", References, "KI-Schätzung, Ollama qwen3.5:4b");
+
+        Assert.NotNull(score);
+        Assert.Equal(8.5, score.Index);
+        Assert.True(score.IsEstimate);
+        Assert.Equal("KI-Schätzung, Ollama qwen3.5:4b, ähnlich NVIDIA GeForce 940MX", score.Source);
+    }
+
+    [Theory]
+    [InlineData("""{ "known": false, "index": 20, "closest_reference": "" }""")]
+    [InlineData("""{ "known": true, "index": 500, "closest_reference": "x" }""")]
+    [InlineData("""{ "known": true, "index": 1, "closest_reference": "x" }""")]
+    public void Rejects_unknown_or_implausible_answers(string json)
+    {
+        Assert.Null(LowBaller.Infrastructure.Ai.OllamaComponentScoreEstimator.Parse(json, References, "KI"));
+    }
+
+    [Fact]
+    public void Prompt_lists_the_references_with_their_index()
+    {
+        var prompt = LowBaller.Infrastructure.Ai.OllamaComponentScoreEstimator.BuildPrompt(LowBaller.Application.Valuation.ComponentKind.Graphics, laptop: true, References);
+
+        Assert.Contains("- NVIDIA GeForce GTX 1650: 27", prompt, StringComparison.Ordinal);
+        Assert.Contains("laptop graphics chip", prompt, StringComparison.Ordinal);
+    }
+}
