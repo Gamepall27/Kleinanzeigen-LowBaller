@@ -50,6 +50,8 @@ describe('settings', () => {
   it('validates backend urls', () => {
     expect(validateBackendUrl('http://localhost:5080')).toBeNull();
     expect(validateBackendUrl('https://api.example.com')).toBeNull();
+    expect(validateBackendUrl('https://arbeit-laptop.tail1234.ts.net')).toBeNull();
+    expect(validateBackendUrl('http://arbeit-laptop.tail1234.ts.net:5080')).not.toBeNull();
     expect(validateBackendUrl('http://api.example.com')).not.toBeNull();
     expect(validateBackendUrl('https://user:pw@api.example.com')).not.toBeNull();
     expect(validateBackendUrl('javascript:alert(1)')).not.toBeNull();

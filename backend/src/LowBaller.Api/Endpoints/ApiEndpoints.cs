@@ -77,14 +77,15 @@ public static class ApiEndpoints
         return TypedResults.Ok(identification);
     }
 
-    private static MetaResponse GetMeta(IEnumerable<IMarketDataProvider> providers, IProductCatalog catalog)
+    private static MetaResponse GetMeta(IEnumerable<IMarketDataProvider> providers, IProductCatalog catalog, IProductExtractionAiProvider aiProvider)
     {
         var version = typeof(ApiEndpoints).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
         return new MetaResponse(
             version.Split('+')[0],
             providers.Select(p => new ProviderInfo(p.Name, p.IsEnabled, p.IsSimulated)).ToArray(),
             catalog.Products.Count,
-            catalog.Products.Select(p => p.Category).Distinct().Order().ToArray());
+            catalog.Products.Select(p => p.Category).Distinct().Order().ToArray(),
+            aiProvider.IsEnabled ? aiProvider.Name : null);
     }
 
     private static ListingAnalysis TrimComparables(ListingAnalysis analysis)

@@ -42,7 +42,38 @@ public static class DependencyInjection
             }
         });
         services.AddSingleton<AnthropicGateway>();
-        services.AddSingleton<IProductExtractionAiProvider, AnthropicProductExtractionProvider>();
+        services.AddSingleton<AnthropicProductExtractionProvider>();
+
+        // Local model via Ollama (e.g. Qwen), only for product recognition. URL and model from config or
+        // OLLAMA_URL / OLLAMA_MODEL. The URL can point to another machine, e.g. over Tailscale.
+        services.Configure<OllamaOptions>(configuration.GetSection(OllamaOptions.SectionName));
+        services.PostConfigure<OllamaOptions>(options =>
+        {
+            if (options.BaseUrl is null && Uri.TryCreate(configuration["OLLAMA_URL"], UriKind.Absolute, out var url))
+            {
+                options.BaseUrl = url;
+            }
+
+            if (configuration["OLLAMA_MODEL"] is { Length: > 0 } model)
+            {
+                options.Model = model;
+            }
+
+            // new Uri(base, "api/chat") drops the last path segment unless the base ends with a slash.
+            if (options.BaseUrl is { } baseUrl && !baseUrl.AbsolutePath.EndsWith('/'))
+            {
+                options.BaseUrl = new Uri(baseUrl.AbsoluteUri + "/");
+            }
+        });
+        services.AddHttpClient(OllamaProductExtractionProvider.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddSingleton<OllamaProductExtractionProvider>();
+
+        // One recognition provider: the local model when configured (free), otherwise Claude.
+        services.AddSingleton<IProductExtractionAiProvider>(provider =>
+        {
+            var ollama = provider.GetRequiredService<OllamaProductExtractionProvider>();
+            return ollama.IsEnabled ? ollama : provider.GetRequiredService<AnthropicProductExtractionProvider>();
+        });
         services.AddSingleton<IMarketDataProvider, AnthropicWebResearchMarketDataProvider>();
 
         // eBay Browse API. Credentials from config or EBAY_CLIENT_ID / EBAY_CLIENT_SECRET.

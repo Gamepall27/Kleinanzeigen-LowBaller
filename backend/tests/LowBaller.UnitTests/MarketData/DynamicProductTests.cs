@@ -262,7 +262,7 @@ public sealed class DynamicProductTests
     [Fact]
     public void Parses_ai_extraction_answer()
     {
-        var result = AnthropicProductExtractionProvider.Parse("""
+        var result = ProductExtractionPrompt.Parse("""
             { "is_product": true, "catalog_id": null, "category": "Laptop", "manufacturer": "Lenovo", "model": "Legion 5 15ACH6H",
               "search_query": "Lenovo Legion 5 RTX 3060", "storage_gb": 512, "condition": "VeryGood", "is_accessory_only": false, "confidence": 0.8 }
             """);
