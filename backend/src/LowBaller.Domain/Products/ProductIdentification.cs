@@ -64,6 +64,9 @@ public sealed record ProductIdentification
     /// <summary>Special edition of the main product, e.g. "Halo Edition".</summary>
     public string? Edition { get; init; }
 
+    /// <summary>Configuration of a computer (CPU, GPU, RAM, storage, display). Null for other products.</summary>
+    public DeviceSpecs? Specs { get; init; }
+
     /// <summary>Identification confidence between 0 and 1.</summary>
     public double Confidence { get; init; }
 

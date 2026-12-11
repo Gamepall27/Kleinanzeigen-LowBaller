@@ -23,3 +23,14 @@ describe('BundleTable', () => {
     expect(screen.getByText(/Suche: Thrustmaster TMX/)).toBeTruthy();
   });
 });
+
+describe('SpecRows', () => {
+  it('shows each component of a laptop on its own row', async () => {
+    const { SpecRows } = await import('./AnalysisPanel');
+    render(<dl><SpecRows specs={{ cpu: 'Intel Core i5 (12. Gen)', gpu: 'NVIDIA RTX 3050', ramGb: 16, storageGb: 512, displayInches: 15.6, refreshRateHz: 144 }} /></dl>);
+
+    expect(screen.getByText('NVIDIA RTX 3050')).toBeTruthy();
+    expect(screen.getByText('16 GB')).toBeTruthy();
+    expect(screen.getByText('15,6 Zoll, 144 Hz')).toBeTruthy();
+  });
+});

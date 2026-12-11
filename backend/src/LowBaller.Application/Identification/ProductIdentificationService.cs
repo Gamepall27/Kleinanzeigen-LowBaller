@@ -67,6 +67,74 @@ public sealed class ProductIdentificationService : IProductIdentificationService
     public async Task<ProductIdentification> IdentifyAsync(ListingSnapshot listing, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(listing);
+        var product = await IdentifyProductAsync(listing, cancellationToken).ConfigureAwait(false);
+        return WithDeviceSpecs(product, listing);
+    }
+
+    /// <summary>
+    /// Laptops and PCs outside the catalog are described by brand, model line and configuration (CPU, GPU, RAM,
+    /// SSD, display) read from title, description and details; title values win over the description. The device
+    /// is then compared with devices of similarly strong components instead of by its title text.
+    /// </summary>
+    internal static ProductIdentification WithDeviceSpecs(ProductIdentification product, ListingSnapshot listing)
+    {
+        if (product.IsAccessoryOnly || (product.IsIdentified && !product.IsDynamicProduct))
+        {
+            return product;
+        }
+
+        var title = DeviceSpecExtractor.Describe(listing.Title);
+        var details = DeviceSpecExtractor.Describe($"{listing.Description} {string.Join(' ', listing.Attributes.Values)}");
+        var specs = DeviceSpecExtractor.Merge(title.Specs, details.Specs);
+        if (!specs.HasProcessorOrGraphics)
+        {
+            return product;
+        }
+
+        // A graphics card or processor sold on its own stays that product; a laptop or a device with both is a computer.
+        var isComputer = product.Category == ProductCategory.Laptop || title.MentionsLaptop
+            || (product.Category == ProductCategory.Unknown && details.MentionsLaptop)
+            || (specs.Cpu is not null && (specs.Gpu is not null || specs.RamGb is not null));
+        if (!isComputer)
+        {
+            return product;
+        }
+
+        var laptop = title.MentionsLaptop || details.MentionsLaptop || product.Category == ProductCategory.Laptop || specs.DisplayInches is not null;
+        var brand = title.Brand ?? details.Brand
+            ?? (product.Manufacturer is { Length: > 0 } manufacturer && !DeviceSpecExtractor.LooksLikeSpecList(manufacturer) ? manufacturer : null);
+        var line = title.ModelLine ?? details.ModelLine;
+        var deviceWord = laptop ? (specs.GpuScore is not null ? "Gaming-Laptop" : "Laptop") : "PC";
+        var model = line ?? deviceWord;
+        var specQuery = DeviceSpecExtractor.SpecSearchQuery(specs, laptop);
+        var searchQuery = line is not null ? ComposeSearchQuery(brand, line) : specQuery;
+        var slug = string.Join('-', TextNormalizer.Tokenize(searchQuery));
+
+        return product with
+        {
+            IsIdentified = true,
+            CatalogId = ProductIdentification.DynamicIdPrefix + slug,
+            Category = laptop ? ProductCategory.Laptop : product.Category,
+            Manufacturer = brand,
+            Model = model,
+            // Storage stays in the configuration: in a search phrase "500 GB" would hide most comparable devices.
+            StorageGb = null,
+            SearchQuery = searchQuery,
+            Specs = specs,
+            Confidence = Math.Max(product.Confidence, line is not null ? 0.7 : brand is not null ? 0.6 : 0.5),
+            Method = product.Method == IdentificationMethod.None ? IdentificationMethod.FreeText : product.Method,
+            // "i5 + RTX 3050" are parts of the device, not further products of a combination offer.
+            BundleComponents = [.. product.BundleComponents.Where(component => !DeviceSpecExtractor.LooksLikeSpecList(component.Name))],
+            Notes =
+            [
+                .. product.Notes,
+                $"Konfiguration aus Titel und Beschreibung erkannt{(brand is null ? string.Empty : $", Marke {brand}")}{(line is null ? ", Modellreihe unbekannt" : $", Modell {line}")}.",
+            ],
+        };
+    }
+
+    private async Task<ProductIdentification> IdentifyProductAsync(ListingSnapshot listing, CancellationToken cancellationToken)
+    {
 
         var titleTokens = TextNormalizer.Tokenize(listing.Title);
         var descriptionTokens = TextNormalizer.Tokenize(listing.Description);

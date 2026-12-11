@@ -174,6 +174,40 @@ public sealed class ApiTests(WebApplicationFactory<Program> factory) : IClassFix
         Assert.Equal("eBay-Simulation (simuliert)", valuation.GetProperty("dataSources")[0].GetString());
     }
 
+    [Theory]
+    [InlineData("Gaming-Laptop i5-12. Gen RTX 3050 16 GB RAM 15,6 Zoll 500 GB MSI", null)]
+    [InlineData("MSI Katana GF66 i5-12450H RTX 3050 16GB RAM 512GB SSD", "Katana GF66")]
+    public async Task Fake_ebay_values_laptops_by_their_components(string title, string? modelLine)
+    {
+        using var client = factory
+            .WithWebHostBuilder(builder => builder.UseSetting("EBAY_FAKE_API", "true"))
+            .CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/v1/listings/analyze", new { listings = new[] { Listing("3002", title, 500) } });
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        var result = json.RootElement.GetProperty("results")[0];
+        Assert.Equal("Analyzed", result.GetProperty("status").GetString());
+        var product = result.GetProperty("product");
+        Assert.Equal("MSI", product.GetProperty("manufacturer").GetString());
+        Assert.Equal(modelLine ?? "Gaming-Laptop", product.GetProperty("model").GetString());
+        var specs = product.GetProperty("specs");
+        Assert.Equal("NVIDIA RTX 3050", specs.GetProperty("gpu").GetString());
+        Assert.Equal(16, specs.GetProperty("ramGb").GetInt32());
+
+        // A used i5/RTX 3050 gaming laptop is worth several hundred euros, not 70.
+        Assert.InRange(result.GetProperty("valuation").GetProperty("estimatedMarketValue").GetDecimal(), 380m, 750m);
+        var matches = result.GetProperty("valuation").GetProperty("comparableListings").EnumerateArray()
+            .Select(c => c.TryGetProperty("match", out var match) ? match.GetString() : null)
+            .ToList();
+        Assert.Contains("Anderes Modell, ähnliche Konfiguration", matches);
+        if (modelLine is not null)
+        {
+            Assert.Contains("Gleiches Modell, andere Konfiguration", matches);
+        }
+    }
+
     [Fact]
     public async Task OpenApi_document_is_available()
     {

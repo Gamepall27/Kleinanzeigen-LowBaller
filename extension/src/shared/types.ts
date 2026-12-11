@@ -33,10 +33,21 @@ export type ItemCondition = 'Unknown' | 'New' | 'LikeNew' | 'VeryGood' | 'Good' 
 
 export type PricePointType = 'Sold' | 'ActiveListing' | 'Dealer' | 'New' | 'Refurbished';
 
+export interface DeviceSpecs {
+  cpu?: string;
+  gpu?: string;
+  ramGb?: number;
+  storageGb?: number;
+  displayInches?: number;
+  refreshRateHz?: number;
+}
+
 export interface ProductIdentification {
   isIdentified: boolean;
   /** Special edition of the main product, e.g. "Halo Edition". */
   edition?: string;
+  /** Configuration of a laptop or PC, read from title and description. */
+  specs?: DeviceSpecs;
   catalogId?: string;
   category: string;
   manufacturer?: string;
@@ -83,6 +94,8 @@ export interface WeightedComparable {
   similarity: number;
   isOutlier: boolean;
   exclusionReason?: string;
+  /** For computers: "Gleiches Modell, andere Konfiguration" etc. */
+  match?: string;
 }
 
 export interface ConfidenceComponent {

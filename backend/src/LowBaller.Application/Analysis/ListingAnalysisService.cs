@@ -132,7 +132,7 @@ public sealed class ListingAnalysisService(
             IsAccessory = product.IsAccessoryOnly,
         };
 
-        var marketData = await marketDataService.GetComparablesAsync(query, cancellationToken).ConfigureAwait(false);
+        var marketData = await GetComparablesAsync(product, query, cancellationToken).ConfigureAwait(false);
         var valuation = valuationService.Valuate(product, marketData.Listings, marketData.DataSources);
         var isAiAssisted = product.Method == IdentificationMethod.Llm || marketData.Listings.Any(comparable => comparable.IsAiCollected);
         valuation = valuation with { IsAiAssisted = isAiAssisted };
@@ -169,6 +169,32 @@ public sealed class ListingAnalysisService(
             IsSimulated = valuation.IsSimulated,
             IsAiAssisted = isAiAssisted,
             AnalyzedAt = now,
+        };
+    }
+
+    /// <summary>
+    /// Computers are searched twice: by brand and model line (other configurations of the same model) and by their
+    /// components across brands ("Laptop RTX 3050 i5"). Both result sets are weighed by component strength later.
+    /// </summary>
+    private async Task<AggregatedMarketData> GetComparablesAsync(ProductIdentification product, MarketDataQuery query, CancellationToken cancellationToken)
+    {
+        if (product.Specs is null || !product.IsDynamicProduct)
+        {
+            return await marketDataService.GetComparablesAsync(query, cancellationToken).ConfigureAwait(false);
+        }
+
+        var specQuery = DeviceSpecExtractor.SpecSearchQuery(product.Specs, product.Category == ProductCategory.Laptop);
+        MarketDataQuery[] queries = string.Equals(specQuery, query.SearchQuery, StringComparison.OrdinalIgnoreCase)
+            ? [query]
+            : [query, query with { SearchQuery = specQuery, VariantKey = $"{query.VariantKey}:specs:{specQuery}" }];
+        var results = await Task.WhenAll(queries.Select(q => marketDataService.GetComparablesAsync(q, cancellationToken))).ConfigureAwait(false);
+
+        return results.Length == 1 ? results[0] : results[0] with
+        {
+            Listings = [.. results.SelectMany(result => result.Listings)],
+            DataSources = [.. results.SelectMany(result => result.DataSources).Distinct(StringComparer.Ordinal)],
+            Warnings = [.. results.SelectMany(result => result.Warnings).Distinct(StringComparer.Ordinal)],
+            IsSimulated = results.Any(result => result.IsSimulated),
         };
     }
 
@@ -341,6 +367,17 @@ public sealed class ListingAnalysisService(
         return null;
     }
 
+    private static string DescribeSpecs(DeviceSpecs specs)
+    {
+        var parts = new List<string>();
+        if (specs.Cpu is not null) parts.Add(specs.Cpu);
+        if (specs.Gpu is not null) parts.Add(specs.Gpu);
+        if (specs.RamGb is not null) parts.Add($"{specs.RamGb} GB RAM");
+        if (specs.StorageGb is { } storage) parts.Add($"{FormatStorage(storage)} Speicher");
+        if (specs.DisplayInches is { } inches) parts.Add(string.Create(German, $"{inches:0.#} Zoll"));
+        return string.Join(", ", parts);
+    }
+
     private static List<string> BuildExplanation(
         ProductIdentification product,
         ValuationResult valuation,
@@ -350,6 +387,11 @@ public sealed class ListingAnalysisService(
     {
         var lines = new List<string>();
         var variant = product.StorageGb is { } storage ? $"{product.Model} ({FormatStorage(storage)})" : product.Model;
+        if (product.Specs is { } specs)
+        {
+            variant = $"{(product.Manufacturer is null ? string.Empty : product.Manufacturer + " ")}{product.Model} mit {DescribeSpecs(specs)}";
+        }
+
         lines.Add($"Erkannt als {variant} – Erkennungssicherheit {product.Confidence * 100:0} %.");
         if (bundle.Count > 0)
         {
@@ -370,6 +412,13 @@ public sealed class ListingAnalysisService(
         lines.Add(string.Create(German,
             $"Grundlage: {valuation.SampleSize} Vergleichspreise ({valuation.SoldSampleSize} Verkaufspreise, {valuation.ActiveListingSampleSize} Angebotspreise), {excluded} unpassende Angebote ausgeschlossen, {outliers} Ausreißer entfernt."));
         lines.Add("Verkaufspreise werden stärker gewichtet als Angebotspreise, neuere Daten stärker als ältere.");
+        if (product.Specs is not null)
+        {
+            var used = valuation.ComparableListings.Where(c => c.ExclusionReason is null && !c.IsOutlier).ToList();
+            int Count(string match) => used.Count(c => c.Match == match);
+            lines.Add(string.Create(German,
+                $"Vergleich über die Komponenten: {Count(DeviceComparison.SameModelSameConfiguration)}× gleiches Modell und gleiche Konfiguration, {Count(DeviceComparison.SameModelOtherConfiguration)}× gleiches Modell mit anderer Konfiguration, {Count(DeviceComparison.OtherModelSimilarConfiguration)}× andere Modelle und Marken mit ähnlich starken Komponenten. Preise stärkerer oder schwächerer Geräte sind auf die Leistung dieses Geräts umgerechnet, gleiche Modelle zählen mehr."));
+        }
 
         if (product.Condition != ItemCondition.Unknown)
         {

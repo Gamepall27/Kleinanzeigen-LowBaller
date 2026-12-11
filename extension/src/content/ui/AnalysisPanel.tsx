@@ -1,8 +1,8 @@
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { CONDITION_LABELS, formatDate, formatDateTime, formatEuro, formatPercent, PRICE_TYPE_LABELS } from '../../shared/format';
 import { classify, computeDeviation, RATING_LABELS, RATING_STYLES } from '../../shared/rating';
 import type { RatingThresholds } from '../../shared/settings';
-import type { BundleItem, ListingAnalysis, WeightedComparable } from '../../shared/types';
+import type { BundleItem, DeviceSpecs, ListingAnalysis, WeightedComparable } from '../../shared/types';
 import type { ListingStore } from '../store';
 
 interface PanelProps {
@@ -75,7 +75,9 @@ function ComparableRow({ comparable }: { comparable: WeightedComparable }) {
         )}
         <div className="text-[10px] text-slate-500">
           {listing.url ? listing.source : `${listing.source} – keine Quelle (simuliert)`}
-          {listing.similarity != null && listing.similarity < 0.95 && ` · ähnliches Produkt (${Math.round(listing.similarity * 100)} %)`}
+          {comparable.match
+            ? ` · ${comparable.match}`
+            : listing.similarity != null && listing.similarity < 0.95 && ` · ähnliches Produkt (${Math.round(listing.similarity * 100)} %)`}
         </div>
       </td>
       <td className="py-1.5 pr-2">{PRICE_TYPE_LABELS[listing.priceType] ?? listing.priceType}</td>
@@ -84,6 +86,29 @@ function ComparableRow({ comparable }: { comparable: WeightedComparable }) {
       <td className="py-1.5 pr-2 text-right font-medium">{formatEuro(listing.price)}</td>
       <td className="py-1.5 text-right text-[11px]">{excluded ? comparable.exclusionReason : `Gew. ${comparable.weight.toFixed(2)}`}</td>
     </tr>
+  );
+}
+
+const formatStorage = (gb: number) => (gb >= 1024 && gb % 1024 === 0 ? `${gb / 1024} TB` : `${gb} GB`);
+
+/** Configuration of a laptop or PC, one row per component. */
+export function SpecRows({ specs }: { specs: DeviceSpecs }) {
+  const rows: [string, string | undefined][] = [
+    ['Prozessor', specs.cpu],
+    ['Grafik', specs.gpu],
+    ['Arbeitsspeicher', specs.ramGb != null ? `${specs.ramGb} GB` : undefined],
+    ['Speicher', specs.storageGb != null ? formatStorage(specs.storageGb) : undefined],
+    ['Display', specs.displayInches != null ? `${String(specs.displayInches).replace('.', ',')} Zoll${specs.refreshRateHz ? `, ${specs.refreshRateHz} Hz` : ''}` : undefined],
+  ];
+  return (
+    <>
+      {rows.filter(([, value]) => value).map(([label, value]) => (
+        <Fragment key={label}>
+          <dt className="text-slate-500">{label}</dt>
+          <dd>{value}</dd>
+        </Fragment>
+      ))}
+    </>
   );
 }
 
@@ -199,8 +224,10 @@ function PanelBody({ analysis, thresholds }: { analysis: ListingAnalysis; thresh
 
       <Section title="Erkanntes Produkt">
         <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+          {product.manufacturer && (<><dt className="text-slate-500">Marke</dt><dd>{product.manufacturer}</dd></>)}
           <dt className="text-slate-500">Modell</dt>
           <dd>{product.model ?? '–'}{product.edition ? ` ${product.edition}` : ''}{product.storageGb ? ` · ${product.storageGb >= 1024 ? `${product.storageGb / 1024} TB` : `${product.storageGb} GB`}` : ''}</dd>
+          {product.specs && <SpecRows specs={product.specs} />}
           <dt className="text-slate-500">Zustand</dt>
           <dd>{CONDITION_LABELS[product.condition] ?? product.condition}</dd>
           {product.color && (<><dt className="text-slate-500">Farbe</dt><dd>{product.color}</dd></>)}

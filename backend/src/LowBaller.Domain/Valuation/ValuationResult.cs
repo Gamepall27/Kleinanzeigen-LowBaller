@@ -25,6 +25,9 @@ public sealed record WeightedComparable
     public required double Similarity { get; init; }
     public bool IsOutlier { get; init; }
     public string? ExclusionReason { get; init; }
+
+    /// <summary>How a computer compares with the target, e.g. "Gleiches Modell, andere Konfiguration".</summary>
+    public string? Match { get; init; }
 }
 
 /// <summary>
