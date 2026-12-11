@@ -28,5 +28,14 @@ public sealed class AnthropicOptions
     /// <summary>Maximum number of parallel Claude requests of this server.</summary>
     public int MaxConcurrentRequests { get; set; } = 4;
 
+    /// <summary>Timeout of a single Claude request, counted from when it gets a concurrency slot.</summary>
+    public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromSeconds(90);
+
+    /// <summary>
+    /// Overall budget for one web research call including waiting for a free slot. Waiting must not eat the
+    /// request's own time, otherwise a page with many new products times out although the API is healthy.
+    /// </summary>
+    public TimeSpan WebResearchBudget { get; set; } = TimeSpan.FromMinutes(5);
+
     public bool IsConfigured => !string.IsNullOrWhiteSpace(ApiKey);
 }

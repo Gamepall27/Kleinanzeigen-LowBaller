@@ -30,7 +30,10 @@ public sealed class AnthropicGateway : IDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await _client.Value.Beta.Messages.Create(parameters, cancellationToken).ConfigureAwait(false);
+            // The request timeout starts once a slot is free; time spent queueing does not count.
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeout.CancelAfter(Options.RequestTimeout);
+            return await _client.Value.Beta.Messages.Create(parameters, timeout.Token).ConfigureAwait(false);
         }
         finally
         {

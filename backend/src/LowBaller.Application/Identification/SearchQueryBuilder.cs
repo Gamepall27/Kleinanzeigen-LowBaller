@@ -39,7 +39,8 @@ public static partial class SearchQueryBuilder
         {
             var word = match.Value.Trim('-', '.', '/');
             var normalized = TextNormalizer.Normalize(word);
-            if (normalized.Length == 0 || IsNoise(normalized))
+            var isVariant = normalized is "plus" or "super" && words.Count > 0 && words[^1].Any(char.IsDigit);
+            if (normalized.Length == 0 || (IsNoise(normalized) && !isVariant))
             {
                 continue;
             }

@@ -62,6 +62,8 @@ public sealed partial class AnthropicWebResearchMarketDataProvider(
 
     public bool SupportsDynamicProducts => true;
 
+    public TimeSpan? Timeout => gateway.Options.WebResearchBudget;
+
     public async Task<MarketDataResult> GetComparablesAsync(MarketDataQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);

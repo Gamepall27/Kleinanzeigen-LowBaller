@@ -76,7 +76,9 @@ public static class ComparableTitleClassifier
         {
             var token = tokens[i];
             var isStorageValue = i + 1 < tokens.Length && tokens[i + 1] is "gb" or "tb" && token.All(char.IsDigit);
-            if (token is "gb" or "tb" || isStorageValue || manufacturerTokens.Contains(token) || SearchQueryBuilder.IsStopWord(token))
+            // Variant words like "plus" or "super" identify the model even though they are filler words elsewhere.
+            if (token is "gb" or "tb" || isStorageValue || manufacturerTokens.Contains(token)
+                || (SearchQueryBuilder.IsStopWord(token) && !VariantModifiers.Contains(token)))
             {
                 continue;
             }

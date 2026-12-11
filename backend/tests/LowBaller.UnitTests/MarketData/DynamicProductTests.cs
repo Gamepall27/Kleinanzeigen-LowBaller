@@ -77,6 +77,29 @@ public sealed class DynamicProductTests
     }
 
     [Fact]
+    public void Classifier_keeps_variant_words_that_are_filler_words_elsewhere()
+    {
+        var query = Query("Apple iPhone 14 Plus", "Apple", 128, "apple-iphone-14-plus");
+
+        Assert.True(ComparableTitleClassifier.Classify(query, "iPhone 14 Plus 128GB Mitternacht").MatchesProduct);
+        Assert.False(ComparableTitleClassifier.Classify(query, "iPhone 14 128GB Mitternacht").MatchesProduct);
+        Assert.Equal("MSI RTX 4070 Super", SearchQueryBuilder.FromTitle("MSI RTX 4070 Super super Zustand", null, 6));
+    }
+
+    [Fact]
+    public void Same_offer_from_two_sources_counts_once()
+    {
+        var service = new ComparableListingService(Options.Create(new ValuationOptions()));
+        var direct = TestData.Comparable(800) with { Source = "eBay", Url = new Uri("https://www.ebay.de/itm/123456789012?hash=x") };
+        var viaAi = TestData.Comparable(800) with { Source = "KI", Url = new Uri("https://www.ebay.de/itm/iphone-15-pro/123456789012"), IsAiCollected = true };
+
+        var prepared = service.Prepare(TestData.Target(), [viaAi, direct], TestData.Now);
+
+        Assert.Null(prepared.Single(c => c.Listing.Source == "eBay").ExclusionReason);
+        Assert.Equal("Duplikat (gleiches Angebot aus anderer Quelle)", prepared.Single(c => c.Listing.Source == "KI").ExclusionReason);
+    }
+
+    [Fact]
     public async Task Unknown_product_gets_search_query_but_stays_unidentified_without_ai()
     {
         var result = await TestData.CreateIdentificationService().IdentifyAsync(TestData.Listing("Dyson V11 Absolute Akkusauger"), CancellationToken.None);
