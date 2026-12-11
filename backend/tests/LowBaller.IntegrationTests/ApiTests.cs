@@ -132,6 +132,29 @@ public sealed class ApiTests(WebApplicationFactory<Program> factory) : IClassFix
     }
 
     [Fact]
+    public async Task Meta_reports_local_product_recognition_when_ollama_is_configured()
+    {
+        using var client = factory
+            .WithWebHostBuilder(builder => builder
+                .UseSetting("MarketData:Mock:Enabled", "true")
+                .UseSetting("Ai:Ollama:BaseUrl", "http://ollama.invalid:11434")
+                .UseSetting("Ai:Ollama:Model", "qwen3.5:4b"))
+            .CreateClient();
+
+        using var json = JsonDocument.Parse(await client.GetStringAsync("/api/v1/meta"));
+
+        Assert.Equal("Ollama qwen3.5:4b", json.RootElement.GetProperty("productRecognition").GetString());
+    }
+
+    [Fact]
+    public async Task Meta_omits_product_recognition_without_ai()
+    {
+        using var json = JsonDocument.Parse(await _client.GetStringAsync("/api/v1/meta"));
+
+        Assert.False(json.RootElement.TryGetProperty("productRecognition", out _));
+    }
+
+    [Fact]
     public async Task OpenApi_document_is_available()
     {
         var document = await _client.GetStringAsync("/openapi/v1.json");

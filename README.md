@@ -91,7 +91,35 @@ Mindestens eine der beiden Quellen braucht einen Schlüssel. Beide zusammen lief
 | **Claude (Anthropic API)** | Produkterkennung auch für Produkte außerhalb des Katalogs (z. B. Laptops nur mit Specs) und KI-Websuche nach Verkaufs-, Angebots- und Händlerpreisen. Jeder Preis hat einen Link; Preise ohne nachweisbaren Link in den Suchergebnissen werden verworfen. Ergebnisse sind als **KI** gekennzeichnet. | `ANTHROPIC_API_KEY` – unter [platform.claude.com](https://platform.claude.com) → API Keys anlegen (kostenpflichtig, Abrechnung pro Token plus Websuchen) |
 | **eBay Browse API** | Aktuelle Gebraucht-Angebote auf ebay.de mit Link (Angebotspreise, keine Verkaufspreise) | `EBAY_CLIENT_ID` und `EBAY_CLIENT_SECRET` – kostenloser Account auf [developer.ebay.com](https://developer.ebay.com), dort ein **Production**-Keyset anlegen (App ID = Client ID, Cert ID = Client Secret) |
 
-Ablauf: Erkennt der regelbasierte Katalogabgleich das Produkt nicht sicher, fragt das Backend Claude. Ohne Claude wird aus dem Titel ein Suchbegriff gebildet („Verkaufe Dyson V11 Absolute top Zustand“ → „Dyson V11 Absolute“). eBay und die KI-Websuche liefern Vergleichsangebote; jeder Titel wird gegen das gesuchte Produkt geprüft. Gleiche Produkte zählen voll, ähnliche Produkte oder andere Konfigurationen mit geringerem Gewicht (Ähnlichkeit wird im Analysefenster angezeigt), Zubehör und Ersatzteile werden ausgeschlossen. Ergebnisse werden pro Produktvariante 6 Stunden gecacht, KI-Erkennungen pro Anzeigentext 3 Tage, damit Kosten und Wartezeit klein bleiben. Die erste Analyse eines neuen Produkts dauert mit KI-Websuche typischerweise 20–60 Sekunden.
+Ablauf: Erkennt der regelbasierte Katalogabgleich das Produkt nicht sicher, fragt das Backend die KI-Produkterkennung: die lokale KI (Ollama, siehe unten), wenn `OLLAMA_URL` gesetzt ist, sonst Claude. Ohne Claude wird aus dem Titel ein Suchbegriff gebildet („Verkaufe Dyson V11 Absolute top Zustand“ → „Dyson V11 Absolute“). eBay und die KI-Websuche liefern Vergleichsangebote; jeder Titel wird gegen das gesuchte Produkt geprüft. Gleiche Produkte zählen voll, ähnliche Produkte oder andere Konfigurationen mit geringerem Gewicht (Ähnlichkeit wird im Analysefenster angezeigt), Zubehör und Ersatzteile werden ausgeschlossen. Ergebnisse werden pro Produktvariante 6 Stunden gecacht, KI-Erkennungen pro Anzeigentext 3 Tage, damit Kosten und Wartezeit klein bleiben. Die erste Analyse eines neuen Produkts dauert mit KI-Websuche typischerweise 20–60 Sekunden.
+
+## Lokale KI (Ollama + Qwen) und Nutzung im Tailnet
+
+Die Produkterkennung kann kostenlos mit einem lokalen Modell laufen. Qwen liest nur Hersteller, Modell, Zustand und Suchbegriff als JSON aus der Anzeige; Preise kommen ausschließlich aus echten Quellen (eBay). Ein Rechner im Tailnet übernimmt KI und Backend, die Erweiterung läuft auf beliebigen Rechnern im Tailnet:
+
+```
+Chrome (beliebiger Rechner im Tailnet)
+   │  https://<rechner>.<tailnet>.ts.net        tailscale serve (HTTPS, nur Tailnet)
+   ▼
+LowBaller-Backend  127.0.0.1:5080  ── eBay Browse API
+   │  http://localhost:11434
+   ▼
+Ollama + qwen3.5:4b  127.0.0.1:11434  (zusätzlich per tailscale serve TCP :11434 im Tailnet)
+```
+
+Backend und Ollama lauschen nur auf `127.0.0.1`. Erreichbar sind sie von außen nur über `tailscale serve`, also nur für Geräte im eigenen Tailnet und ohne Freigabe in der Windows-Firewall. Einrichtung auf dem KI-Rechner:
+
+```powershell
+winget install Ollama.Ollama
+ollama pull qwen3.5:4b
+tailscale serve --bg --https=443 http://127.0.0.1:5080       # Backend für die Erweiterung
+tailscale serve --bg --tcp=11434 tcp://127.0.0.1:11434       # optional: Ollama für andere Backends im Tailnet
+cd backend; dotnet run --project src/LowBaller.Api           # setzt OLLAMA_URL=http://localhost:11434 (launchSettings.json)
+```
+
+In der Erweiterung auf jedem Rechner unter **Einstellungen → Backend-URL** `https://<rechner>.<tailnet>.ts.net` eintragen (Chrome fragt einmal nach der Berechtigung). `GET /api/v1/meta` zeigt unter `productRecognition`, welches Modell aktiv ist.
+
+Modellwahl: Auf einer Laptop-GPU mit 4 GB VRAM braucht `qwen3.5:4b` etwa 10–20 Sekunden pro Erkennung, `qwen3.5:9b` 20–50 Sekunden ohne bessere Ergebnisse. Mit mehr VRAM lohnt `OLLAMA_MODEL=qwen3.5:9b`. Erkennungen werden 3 Tage pro Anzeigentext gecacht.
 
 ## Konfiguration
 
@@ -100,6 +128,9 @@ Ablauf: Erkennt der regelbasierte Katalogabgleich das Produkt nicht sicher, frag
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `ConnectionStrings__Redis` | leer | Redis-Verbindung. Leer = In-Memory-Cache |
+| `OLLAMA_URL` (`Ai__Ollama__BaseUrl`) | leer (`dotnet run`: `http://localhost:11434`) | Aktiviert die lokale KI-Produkterkennung über Ollama, hat Vorrang vor Claude |
+| `OLLAMA_MODEL` (`Ai__Ollama__Model`) | `qwen3.5:4b` | Ollama-Modell |
+| `Ai__Ollama__Think` / `__RequestTimeout` / `__ContextLength` | `false` / `00:01:30` / `8192` | Denkmodus, Timeout, Kontextlänge |
 | `ANTHROPIC_API_KEY` | leer | Aktiviert KI-Produkterkennung und KI-Websuche |
 | `Ai__Anthropic__Model` | `claude-opus-5-5` | Claude-Modell |
 | `Ai__Anthropic__EnableProductRecognition` / `__EnableWebResearch` | `true` / `true` | Einzelne KI-Funktionen abschalten |
@@ -118,7 +149,7 @@ Ablauf: Erkennt der regelbasierte Katalogabgleich das Produkt nicht sicher, frag
 
 ### Erweiterung (Einstellungsseite)
 
-Backend-URL (Standard `http://localhost:5080`; für eigene Server ist `https://` Pflicht und die Berechtigung wird zur Laufzeit angefragt), Analysemodus, Darstellung (System/Hell/Dunkel), Cache-Lebensdauer und alle Schwellenwerte der Farbklassen.
+Backend-URL (Standard `http://localhost:5080`; für andere Rechner ist `https://` Pflicht, z. B. die Tailnet-Adresse von `tailscale serve`, und die Berechtigung wird zur Laufzeit angefragt), Analysemodus, Darstellung (System/Hell/Dunkel), Cache-Lebensdauer und alle Schwellenwerte der Farbklassen.
 
 ## Entwicklung
 
@@ -162,6 +193,7 @@ npm run e2e
 |---|---|---|
 | eBay Browse API (aktive Angebote) | angebunden | `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` (Production-Keyset) |
 | Claude: Produkterkennung und KI-Websuche | angebunden | `ANTHROPIC_API_KEY` |
+| Lokale KI (Ollama, z. B. Qwen): Produkterkennung | angebunden | `OLLAMA_URL`, `OLLAMA_MODEL` |
 | Daten zu abgeschlossenen eBay-Verkäufen | nicht angebunden | Lizenzierter Zugang (z. B. Marketplace Insights API, nur mit Freigabe durch eBay) |
 | Idealo, Geizhals, Back Market | nicht angebunden | Offizielle Partner-/Affiliate-Schnittstellen und Nutzungsvereinbarung |
 | PostgreSQL (Preishistorie) | Phase 2 | – |

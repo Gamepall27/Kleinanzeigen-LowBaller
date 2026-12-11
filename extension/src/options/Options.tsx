@@ -63,7 +63,7 @@ export function Options() {
 
         <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
           <h2 className="font-semibold">Allgemein</h2>
-          <Field label="Backend-URL" hint="Standard: http://localhost:5080. Für eigene Server ist https:// erforderlich.">
+          <Field label="Backend-URL" hint="Standard: http://localhost:5080. Für andere Rechner ist https:// erforderlich, z. B. im Tailnet https://<rechner>.<tailnet>.ts.net (über tailscale serve).">
             <input className={inputClass} value={settings.backendUrl} onChange={(e) => setSettings({ ...settings, backendUrl: e.target.value.trim() })} />
           </Field>
           <Field label="Analyse starten">
