@@ -2,7 +2,7 @@
 
 Chrome-Erweiterung für [kleinanzeigen.de](https://www.kleinanzeigen.de), die Produkte in Anzeigen erkennt, ihren Gebrauchtmarktwert statistisch schätzt und das Ergebnis direkt neben dem Angebotspreis anzeigt – inklusive Preisspanne, Konfidenz, Vergleichsdaten und Verhandlungsempfehlung.
 
-> **Status: Phase 1 (MVP).** Es sind noch keine echten Marktdatenquellen angebunden. Alle Vergleichspreise stammen aus einem reproduzierbaren **Simulator** und sind in der Oberfläche überall als `SIM` bzw. „Simulierte Daten“ gekennzeichnet. Siehe [PROGRESS.md](PROGRESS.md) und [ROADMAP.md](ROADMAP.md).
+> **Status: Phase 1 (MVP) + dynamische Analyse.** Vergleichspreise kommen aus echten Quellen: der offiziellen **eBay Browse API** und einer **KI-Websuche (Claude)**, deren Quellen-Links gegen die Suchergebnisse geprüft werden. Produkte außerhalb des Katalogs erkennt Claude oder sie werden über einen Suchbegriff aus dem Titel verglichen; ähnliche Produkte und andere Konfigurationen fließen mit geringerem Gewicht ein. Ohne Zugangsdaten gibt es keine Schätzung (der Simulator ist nur noch für Entwicklung und Tests da). Siehe [Echte Marktdaten einrichten](#echte-marktdaten-einrichten), [PROGRESS.md](PROGRESS.md) und [ROADMAP.md](ROADMAP.md).
 
 ![Bewertungen in der Ergebnisliste](docs/images/badges.png)
 
@@ -82,6 +82,17 @@ Dann in Chrome `chrome://extensions` öffnen, oben rechts den **Entwicklermodus*
 
 Im Popup der Erweiterung lässt sich die automatische Analyse sichtbarer Anzeigen einschalten. Sie ist bewusst standardmäßig aus (siehe [rechtliche Fragen](docs/LEGAL_AND_PRIVACY.md)).
 
+## Echte Marktdaten einrichten
+
+Mindestens eine der beiden Quellen braucht einen Schlüssel. Beide zusammen liefern die besten Ergebnisse. Die Schlüssel stehen nur in der Server-Konfiguration (`.env` neben `docker-compose.yml` oder Umgebungsvariablen), nie in der Erweiterung.
+
+| Quelle | Was sie liefert | Schlüssel |
+|---|---|---|
+| **Claude (Anthropic API)** | Produkterkennung auch für Produkte außerhalb des Katalogs (z. B. Laptops nur mit Specs) und KI-Websuche nach Verkaufs-, Angebots- und Händlerpreisen. Jeder Preis hat einen Link; Preise ohne nachweisbaren Link in den Suchergebnissen werden verworfen. Ergebnisse sind als **KI** gekennzeichnet. | `ANTHROPIC_API_KEY` – unter [platform.claude.com](https://platform.claude.com) → API Keys anlegen (kostenpflichtig, Abrechnung pro Token plus Websuchen) |
+| **eBay Browse API** | Aktuelle Gebraucht-Angebote auf ebay.de mit Link (Angebotspreise, keine Verkaufspreise) | `EBAY_CLIENT_ID` und `EBAY_CLIENT_SECRET` – kostenloser Account auf [developer.ebay.com](https://developer.ebay.com), dort ein **Production**-Keyset anlegen (App ID = Client ID, Cert ID = Client Secret) |
+
+Ablauf: Erkennt der regelbasierte Katalogabgleich das Produkt nicht sicher, fragt das Backend Claude. Ohne Claude wird aus dem Titel ein Suchbegriff gebildet („Verkaufe Dyson V11 Absolute top Zustand“ → „Dyson V11 Absolute“). eBay und die KI-Websuche liefern Vergleichsangebote; jeder Titel wird gegen das gesuchte Produkt geprüft. Gleiche Produkte zählen voll, ähnliche Produkte oder andere Konfigurationen mit geringerem Gewicht (Ähnlichkeit wird im Analysefenster angezeigt), Zubehör und Ersatzteile werden ausgeschlossen. Ergebnisse werden pro Produktvariante 6 Stunden gecacht, KI-Erkennungen pro Anzeigentext 3 Tage, damit Kosten und Wartezeit klein bleiben. Die erste Analyse eines neuen Produkts dauert mit KI-Websuche typischerweise 20–60 Sekunden.
+
 ## Konfiguration
 
 ### Backend (Umgebungsvariablen, `__` trennt Ebenen)
@@ -89,9 +100,16 @@ Im Popup der Erweiterung lässt sich die automatische Analyse sichtbarer Anzeige
 | Variable | Standard | Bedeutung |
 |---|---|---|
 | `ConnectionStrings__Redis` | leer | Redis-Verbindung. Leer = In-Memory-Cache |
-| `MarketData__Mock__Enabled` | `true` | Simulator für Marktdaten |
+| `ANTHROPIC_API_KEY` | leer | Aktiviert KI-Produkterkennung und KI-Websuche |
+| `Ai__Anthropic__Model` | `claude-opus-5-5` | Claude-Modell |
+| `Ai__Anthropic__EnableProductRecognition` / `__EnableWebResearch` | `true` / `true` | Einzelne KI-Funktionen abschalten |
+| `Ai__Anthropic__MaxWebSearches` | `5` | Websuchen pro Produktvariante (Kosten) |
+| `Ai__Anthropic__BlockedDomains__0` | `kleinanzeigen.de` | Von der Websuche ausgeschlossene Domains |
+| `EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET` | leer | Aktiviert die eBay Browse API |
+| `MarketData__Ebay__MarketplaceId` | `EBAY_DE` | eBay-Marktplatz |
+| `MarketData__Mock__Enabled` | `false` | Simulator (nur Entwicklung/Tests; wird bei echten Schlüsseln automatisch abgeschaltet) |
 | `MarketData__CacheDuration` | `06:00:00` | Cache-Dauer pro Produktvariante |
-| `MarketData__ProviderTimeout` | `00:00:08` | Timeout je Datenquelle |
+| `MarketData__ProviderTimeout` | `00:01:30` | Timeout je Datenquelle (KI-Websuche braucht bis zu einer Minute) |
 | `RateLimiting__PermitLimit` / `__Window` | `120` / `00:01:00` | Anfragen pro Client und Zeitfenster |
 | `Cors__AllowedOrigins__0` | leer | Erlaubte Browser-Origins (für die Erweiterung nicht nötig) |
 | `Logging__Format` | `simple` (`json` im Container) | Strukturierte JSON-Logs |
@@ -142,10 +160,10 @@ npm run e2e
 
 | Abhängigkeit | Status | Benötigt |
 |---|---|---|
-| eBay Browse API (aktive Angebote) | nicht angebunden | eBay-Developer-Account, App-Keyset (Client ID/Secret), Production-Zugang |
+| eBay Browse API (aktive Angebote) | angebunden | `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` (Production-Keyset) |
+| Claude: Produkterkennung und KI-Websuche | angebunden | `ANTHROPIC_API_KEY` |
 | Daten zu abgeschlossenen eBay-Verkäufen | nicht angebunden | Lizenzierter Zugang (z. B. Marketplace Insights API, nur mit Freigabe durch eBay) |
 | Idealo, Geizhals, Back Market | nicht angebunden | Offizielle Partner-/Affiliate-Schnittstellen und Nutzungsvereinbarung |
-| LLM-Extraktion | Schnittstelle vorbereitet, nicht aktiv | API-Schlüssel eines Anbieters oder lokales Modell |
 | PostgreSQL (Preishistorie) | Phase 2 | – |
 
 Zugangsdaten gehören ausschließlich in die Server-Konfiguration (Umgebungsvariablen/Secret-Store), niemals in die Erweiterung.

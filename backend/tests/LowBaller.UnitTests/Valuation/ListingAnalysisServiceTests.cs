@@ -19,7 +19,7 @@ public sealed class ListingAnalysisServiceTests
     {
         var time = new FixedTimeProvider(TestData.Now);
         var cache = new DistributedCacheService(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())), NullLogger<DistributedCacheService>.Instance);
-        var mock = new MockMarketDataProvider(TestData.Catalog, Options.Create(new MockMarketDataOptions()), time);
+        var mock = new MockMarketDataProvider(TestData.Catalog, Options.Create(new MockMarketDataOptions { Enabled = true }), time);
         var aggregation = new MarketDataAggregationService([mock], cache, Options.Create(new MarketDataOptions()), time, NullLogger<MarketDataAggregationService>.Instance);
         return new ListingAnalysisService(
             TestData.CreateIdentificationService(),

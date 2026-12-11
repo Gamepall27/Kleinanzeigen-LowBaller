@@ -51,6 +51,15 @@ export function RangeBar({ lower, upper, estimate, asking }: { lower: number; up
   );
 }
 
+const METHOD_LABELS: Record<string, string> = {
+  CatalogExact: 'Katalog',
+  CatalogFuzzy: 'Katalog, unscharf',
+  StructuredAttributes: 'Anzeigendetails',
+  Llm: 'KI',
+  FreeText: 'Suchbegriff aus dem Titel',
+  None: 'nicht erkannt',
+};
+
 function ComparableRow({ comparable }: { comparable: WeightedComparable }) {
   const { listing } = comparable;
   const excluded = comparable.exclusionReason != null;
@@ -64,7 +73,10 @@ function ComparableRow({ comparable }: { comparable: WeightedComparable }) {
         ) : (
           <span>{listing.title}</span>
         )}
-        <div className="text-[10px] text-slate-500">{listing.url ? listing.source : `${listing.source} – keine Quelle (simuliert)`}</div>
+        <div className="text-[10px] text-slate-500">
+          {listing.url ? listing.source : `${listing.source} – keine Quelle (simuliert)`}
+          {listing.similarity != null && listing.similarity < 0.95 && ` · ähnliches Produkt (${Math.round(listing.similarity * 100)} %)`}
+        </div>
       </td>
       <td className="py-1.5 pr-2">{PRICE_TYPE_LABELS[listing.priceType] ?? listing.priceType}</td>
       <td className="py-1.5 pr-2">{CONDITION_LABELS[listing.condition] ?? listing.condition}</td>
@@ -86,6 +98,12 @@ function PanelBody({ analysis, thresholds }: { analysis: ListingAnalysis; thresh
       {analysis.isSimulated && (
         <div className="mb-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100" role="alert">
           <strong>Simulierte Daten.</strong> Die Vergleichspreise stammen aus dem Entwicklungs-Simulator und sind keine echten Marktdaten.
+        </div>
+      )}
+
+      {analysis.isAiAssisted && (
+        <div className="mb-4 rounded-lg border border-violet-300 bg-violet-50 p-3 text-sm text-violet-900 dark:border-violet-700 dark:bg-violet-950 dark:text-violet-100">
+          <strong>KI-gestützt.</strong> Produkt und/oder Vergleichspreise wurden mit KI ermittelt. Jeder Vergleichspreis ist mit seiner Quelle verlinkt – bitte stichprobenartig prüfen.
         </div>
       )}
 
@@ -132,7 +150,7 @@ function PanelBody({ analysis, thresholds }: { analysis: ListingAnalysis; thresh
           {product.batteryHealthPercent != null && (<><dt className="text-slate-500">Akku</dt><dd>{product.batteryHealthPercent} %</dd></>)}
           {product.accessories.length > 0 && (<><dt className="text-slate-500">Zubehör</dt><dd>{product.accessories.join(', ')}</dd></>)}
           <dt className="text-slate-500">Erkennung</dt>
-          <dd>{Math.round(product.confidence * 100)} % ({product.method})</dd>
+          <dd>{Math.round(product.confidence * 100)} % ({METHOD_LABELS[product.method] ?? product.method})</dd>
         </dl>
         {product.notes.length > 0 && <ul className="mt-2 list-disc pl-5 text-xs text-slate-600 dark:text-slate-300">{product.notes.map((note) => <li key={note}>{note}</li>)}</ul>}
       </Section>

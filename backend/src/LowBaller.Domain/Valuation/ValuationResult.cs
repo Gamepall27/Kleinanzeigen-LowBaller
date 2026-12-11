@@ -51,6 +51,10 @@ public sealed record ValuationResult
     public required IReadOnlyList<string> DataSources { get; init; }
     public required IReadOnlyList<string> ValuationWarnings { get; init; }
     public required bool IsSimulated { get; init; }
+
+    /// <summary>True when AI contributed to the result (product recognition or collected comparables).</summary>
+    public bool IsAiAssisted { get; init; }
+
     public ValuationStatistics? Statistics { get; init; }
     public IReadOnlyList<ConfidenceComponent> ConfidenceBreakdown { get; init; } = [];
 }

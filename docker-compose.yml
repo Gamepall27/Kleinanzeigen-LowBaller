@@ -14,7 +14,12 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ConnectionStrings__Redis: redis:6379
-      MarketData__Mock__Enabled: ${MARKETDATA_MOCK_ENABLED:-true}
+      MarketData__Mock__Enabled: ${MARKETDATA_MOCK_ENABLED:-false}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      Ai__Anthropic__Model: ${ANTHROPIC_MODEL:-claude-opus-5-5}
+      Ai__Anthropic__MaxWebSearches: ${ANTHROPIC_MAX_WEB_SEARCHES:-5}
+      EBAY_CLIENT_ID: ${EBAY_CLIENT_ID:-}
+      EBAY_CLIENT_SECRET: ${EBAY_CLIENT_SECRET:-}
       MarketData__CacheDuration: ${MARKETDATA_CACHE_DURATION:-06:00:00}
       RateLimiting__PermitLimit: ${RATE_LIMIT_PER_MINUTE:-120}
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-}

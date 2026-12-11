@@ -10,18 +10,31 @@ namespace LowBaller.Application.Abstractions;
 public sealed record UntrustedListingText(string Title, string? Description, IReadOnlyDictionary<string, string> Attributes);
 
 /// <summary>
-/// The raw answer of an AI extractor. It is validated against the catalog before it is used.
+/// The raw answer of an AI extractor. A catalog id is validated against the catalog before it is used.
+/// Without a catalog id, the free fields describe a product outside the catalog ("dynamic product").
 /// </summary>
 public sealed record AiExtractionResult
 {
+    /// <summary>False when the listing does not offer a concrete, valuable product (service, wanted ad, unclear).</summary>
+    public bool IsProduct { get; init; } = true;
+
     public string? CatalogId { get; init; }
+    public ProductCategory Category { get; init; } = ProductCategory.Unknown;
+    public string? Manufacturer { get; init; }
+    public string? Model { get; init; }
+
+    /// <summary>Short search phrase that finds the same product on marketplaces (e.g. "Dyson V11 Absolute").</summary>
+    public string? SearchQuery { get; init; }
+
     public int? StorageGb { get; init; }
     public ItemCondition Condition { get; init; } = ItemCondition.Unknown;
+    public bool IsAccessoryOnly { get; init; }
     public double Confidence { get; init; }
 }
 
 /// <summary>
 /// Optional LLM-based extraction. Only consulted when the rule-based identification is not confident enough.
+/// It may pick a catalog product or describe a product outside the catalog.
 /// Implementations can target hosted APIs or local models.
 /// </summary>
 public interface IProductExtractionAiProvider

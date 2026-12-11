@@ -11,8 +11,11 @@ public sealed class MockMarketDataOptions
 {
     public const string SectionName = "MarketData:Mock";
 
-    /// <summary>Enable the simulation provider. Intended for development until real API credentials exist.</summary>
-    public bool Enabled { get; set; } = true;
+    /// <summary>
+    /// Enable the simulation provider. Off by default: only for development and tests. It is switched off
+    /// automatically as soon as a real source (eBay or Anthropic key) is configured.
+    /// </summary>
+    public bool Enabled { get; set; }
 }
 
 /// <summary>

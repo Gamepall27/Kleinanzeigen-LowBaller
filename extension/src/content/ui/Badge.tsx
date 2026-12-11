@@ -22,6 +22,14 @@ function SimulatedTag() {
   );
 }
 
+function AiTag() {
+  return (
+    <span className="rounded-sm bg-violet-200 px-1 text-[10px] font-bold tracking-wide text-violet-900" title="KI-gestützt: Produkt per KI erkannt und/oder Vergleichspreise per KI-Websuche gesammelt">
+      KI
+    </span>
+  );
+}
+
 export function Badge({ listingId, store, thresholds, onAnalyze }: BadgeProps) {
   const entry = useSyncExternalStore(store.subscribe, () => store.get(listingId));
   if (!entry) return null;
@@ -65,9 +73,10 @@ export function Badge({ listingId, store, thresholds, onAnalyze }: BadgeProps) {
           ? (analysis.statusReason ?? 'Nicht bewertbar')
           : RATING_LABELS.InsufficientData;
     return (
-      <button type="button" className={`${base} ${RATING_STYLES.InsufficientData}`} onClick={open} title="Details anzeigen">
+      <button type="button" className={`${base} ${RATING_STYLES.InsufficientData}`} onClick={open} title={analysis.statusReason ?? 'Details anzeigen'}>
         {label}
         {analysis.isSimulated && <SimulatedTag />}
+        {analysis.isAiAssisted && <AiTag />}
       </button>
     );
   }
@@ -80,6 +89,7 @@ export function Badge({ listingId, store, thresholds, onAnalyze }: BadgeProps) {
         {deviation != null && <span className="opacity-90">{formatPercent(deviation)}</span>}
         <span className="font-normal">· {RATING_LABELS[rating]}</span>
         {analysis.isSimulated && <SimulatedTag />}
+        {analysis.isAiAssisted && <AiTag />}
       </button>
       <span className="pl-1 text-[11px] text-slate-500 dark:text-slate-400">
         Spanne {formatEuro(valuation.lowerMarketValue)}–{formatEuro(valuation.upperMarketValue)} · Konfidenz {valuation.confidenceScore} % · {valuation.sampleSize} Vergleiche

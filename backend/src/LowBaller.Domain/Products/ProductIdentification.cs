@@ -10,6 +10,9 @@ public enum IdentificationMethod
     CatalogFuzzy,
     StructuredAttributes,
     Llm,
+
+    /// <summary>Not in the catalog: a search phrase was derived from the listing title (no AI involved).</summary>
+    FreeText,
 }
 
 /// <summary>
@@ -59,6 +62,18 @@ public sealed record ProductIdentification
     public double Confidence { get; init; }
 
     public IdentificationMethod Method { get; init; }
+
+    /// <summary>
+    /// Search phrase for market data providers that search by text (e.g. "Apple iPhone 15 Pro").
+    /// Also set for unidentified listings when a plausible phrase could be derived from the title.
+    /// </summary>
+    public string? SearchQuery { get; init; }
+
+    /// <summary>True for products outside the reference catalog (identified by AI or from the title).</summary>
+    public bool IsDynamicProduct => CatalogId?.StartsWith(DynamicIdPrefix, StringComparison.Ordinal) == true;
+
+    /// <summary>Prefix of generated ids for products that are not in the reference catalog.</summary>
+    public const string DynamicIdPrefix = "dyn:";
     public IReadOnlyList<string> Notes { get; init; } = [];
 
     /// <summary>

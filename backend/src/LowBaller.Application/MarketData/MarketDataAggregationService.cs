@@ -19,6 +19,9 @@ public sealed record AggregatedMarketData
 
 public interface IMarketDataAggregationService
 {
+    /// <summary>True when at least one enabled provider can search for products outside the catalog.</summary>
+    bool SupportsDynamicProducts { get; }
+
     Task<AggregatedMarketData> GetComparablesAsync(MarketDataQuery query, CancellationToken cancellationToken);
 }
 
@@ -38,10 +41,12 @@ public sealed class MarketDataAggregationService(
     private readonly IReadOnlyList<IMarketDataProvider> _providers = providers.ToArray();
     private readonly MarketDataOptions _options = options.Value;
 
+    public bool SupportsDynamicProducts => _providers.Any(provider => provider.IsEnabled && provider.SupportsDynamicProducts);
+
     public async Task<AggregatedMarketData> GetComparablesAsync(MarketDataQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var cacheKey = $"market-data:v1:{query.VariantKey}";
+        var cacheKey = $"market-data:v2:{query.VariantKey}";
 
         var cached = await cache.GetAsync<AggregatedMarketData>(cacheKey, cancellationToken).ConfigureAwait(false);
         if (cached is not null)
@@ -63,8 +68,10 @@ public sealed class MarketDataAggregationService(
     private async Task<AggregatedMarketData> FetchAndCacheAsync(MarketDataQuery query, string cacheKey)
     {
         // Not bound to a single caller's token: other callers may be waiting for the same result.
-        using var cts = new CancellationTokenSource(_options.ProviderTimeout);
-        var enabled = _providers.Where(provider => provider.IsEnabled).ToArray();
+        // Catalog-bound providers (e.g. the simulator) cannot serve products outside the catalog.
+        var enabled = _providers
+            .Where(provider => provider.IsEnabled && (!query.IsDynamicProduct || provider.SupportsDynamicProducts))
+            .ToArray();
         var warnings = new List<string>();
 
         if (enabled.Length == 0)
@@ -72,7 +79,7 @@ public sealed class MarketDataAggregationService(
             warnings.Add("Keine Marktdatenquelle aktiviert.");
         }
 
-        var results = await Task.WhenAll(enabled.Select(provider => CallProviderAsync(provider, query, cts.Token))).ConfigureAwait(false);
+        var results = await Task.WhenAll(enabled.Select(provider => CallProviderAsync(provider, query))).ConfigureAwait(false);
 
         var listings = new List<ComparableListing>();
         var sources = new List<string>();
@@ -107,11 +114,12 @@ public sealed class MarketDataAggregationService(
         return aggregated;
     }
 
-    private async Task<MarketDataResult> CallProviderAsync(IMarketDataProvider provider, MarketDataQuery query, CancellationToken cancellationToken)
+    private async Task<MarketDataResult> CallProviderAsync(IMarketDataProvider provider, MarketDataQuery query)
     {
+        using var cts = new CancellationTokenSource(provider.Timeout ?? _options.ProviderTimeout);
         try
         {
-            return await provider.GetComparablesAsync(query, cancellationToken).ConfigureAwait(false);
+            return await provider.GetComparablesAsync(query, cts.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {

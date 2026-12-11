@@ -8,7 +8,10 @@ namespace LowBaller.IntegrationTests;
 
 public sealed class ApiTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
-    private readonly HttpClient _client = factory.CreateClient();
+    // The simulator is off by default; the API tests use it because they run without real credentials.
+    private readonly HttpClient _client = factory
+        .WithWebHostBuilder(builder => builder.UseSetting("MarketData:Mock:Enabled", "true"))
+        .CreateClient();
 
     private static object Listing(string id, string title, decimal? price = 650, string priceKind = "Negotiable") => new
     {
@@ -118,10 +121,13 @@ public sealed class ApiTests(WebApplicationFactory<Program> factory) : IClassFix
     public async Task Meta_lists_simulation_provider()
     {
         using var json = JsonDocument.Parse(await _client.GetStringAsync("/api/v1/meta"));
-        var provider = json.RootElement.GetProperty("providers")[0];
+        var providers = json.RootElement.GetProperty("providers").EnumerateArray().ToArray();
+        var simulation = providers.Single(p => p.GetProperty("name").GetString() == "Simulation");
 
-        Assert.Equal("Simulation", provider.GetProperty("name").GetString());
-        Assert.True(provider.GetProperty("simulated").GetBoolean());
+        Assert.True(simulation.GetProperty("simulated").GetBoolean());
+        Assert.True(simulation.GetProperty("enabled").GetBoolean());
+        // Real sources are listed but disabled without credentials.
+        Assert.Contains(providers, p => p.GetProperty("name").GetString() == "eBay" && !p.GetProperty("enabled").GetBoolean());
         Assert.True(json.RootElement.GetProperty("catalogProductCount").GetInt32() > 50);
     }
 

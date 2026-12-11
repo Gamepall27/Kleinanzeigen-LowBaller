@@ -26,9 +26,11 @@ public sealed class ComparableListingService(IOptions<ValuationOptions> options)
         var result = new List<WeightedComparable>();
         var seenIds = new HashSet<(string, string)>();
         var seenContent = new HashSet<(string, PricePointType, string, decimal)>();
+        var seenItems = new HashSet<string>(StringComparer.Ordinal);
         var targetIsDefective = target.Condition == ItemCondition.Defective;
 
-        foreach (var listing in comparables)
+        // Directly retrieved data before AI-collected data, so a duplicate found by both keeps the direct one.
+        foreach (var listing in comparables.OrderBy(listing => listing.IsAiCollected))
         {
             var effectivePrice = listing.Price + (_options.IncludeShippingInPrice ? listing.ShippingCost ?? 0 : 0);
             var reason = GetExclusionReason(target, listing, effectivePrice, targetIsDefective, now);
@@ -36,6 +38,11 @@ public sealed class ComparableListingService(IOptions<ValuationOptions> options)
             if (reason is null && !seenIds.Add((listing.Source, listing.ExternalId)))
             {
                 reason = "Duplikat (gleiche Quelle und ID)";
+            }
+
+            if (reason is null && CanonicalItemKey(listing.Url) is { } itemKey && !seenItems.Add(itemKey))
+            {
+                reason = "Duplikat (gleiches Angebot aus anderer Quelle)";
             }
 
             if (reason is null && !seenContent.Add((listing.Source, listing.PriceType, listing.Title.Trim().ToUpperInvariant(), listing.Price)))
@@ -104,9 +111,16 @@ public sealed class ComparableListingService(IOptions<ValuationOptions> options)
             return "Defektes Gerät";
         }
 
-        if (target.StorageGb is not null && listing.StorageGb is not null && listing.StorageGb != target.StorageGb)
+        // Catalog products are compared strictly. For products outside the catalog, other configurations are
+        // allowed as similar items with a lower weight (see ComputeSimilarity).
+        if (target.StorageGb is not null && listing.StorageGb is not null && listing.StorageGb != target.StorageGb && !target.IsDynamicProduct)
         {
             return "Andere Speicherkonfiguration";
+        }
+
+        if (listing.Similarity is { } providerSimilarity && providerSimilarity < _options.MinimumComparableSimilarity)
+        {
+            return "Zu unähnliches Produkt";
         }
 
         if (listing.PriceType == PricePointType.New)
@@ -127,12 +141,46 @@ public sealed class ComparableListingService(IOptions<ValuationOptions> options)
         return null;
     }
 
-    private static double ComputeSimilarity(ProductIdentification target, ComparableListing listing)
+    /// <summary>
+    /// Source-independent identity of a marketplace item: eBay item number, otherwise host and path.
+    /// "ebay.de/itm/123?x=1" and "ebay.de/itm/Title/123" are the same offer.
+    /// </summary>
+    internal static string? CanonicalItemKey(Uri? url)
+    {
+        if (url is null)
+        {
+            return null;
+        }
+
+        var host = url.Host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? url.Host[4..] : url.Host;
+        var segments = url.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (host.Contains("ebay.", StringComparison.OrdinalIgnoreCase) && segments.Contains("itm", StringComparer.OrdinalIgnoreCase))
+        {
+            var itemNumber = segments.LastOrDefault(segment => segment.Length >= 9 && segment.All(char.IsDigit));
+            if (itemNumber is not null)
+            {
+                return $"ebay:{itemNumber}";
+            }
+        }
+
+        return $"{host}{url.AbsolutePath.TrimEnd('/')}".ToUpperInvariant();
+    }
+
+    private double ComputeSimilarity(ProductIdentification target, ComparableListing listing)
     {
         var similarity = 1.0;
-        if (listing.CatalogId is null)
+        if (listing.Similarity is { } providerSimilarity)
+        {
+            similarity *= Math.Clamp(providerSimilarity, 0, 1);
+        }
+        else if (listing.CatalogId is null)
         {
             similarity *= 0.6;
+        }
+
+        if (target.StorageGb is not null && listing.StorageGb is not null && listing.StorageGb != target.StorageGb)
+        {
+            similarity *= _options.OtherConfigurationSimilarity;
         }
 
         if (target.StorageGb is not null && listing.StorageGb is null)

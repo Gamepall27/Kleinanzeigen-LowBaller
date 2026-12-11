@@ -59,4 +59,17 @@ public sealed record ComparableListing
 
     /// <summary>True when the data point is simulated and must never be presented as a real market price.</summary>
     public bool IsSimulated { get; init; }
+
+    /// <summary>
+    /// True when the data point was collected by an AI web research step. The source URL was verified to appear in
+    /// the search results, but the extracted price, condition and date should be double-checked via the link.
+    /// </summary>
+    public bool IsAiCollected { get; init; }
+
+    /// <summary>
+    /// How similar the item is to the searched product (1 = same product, lower = similar product or different
+    /// configuration), as assessed by the provider. Null when the provider only returns exact matches.
+    /// Similar items are used with a correspondingly lower weight.
+    /// </summary>
+    public double? Similarity { get; init; }
 }
