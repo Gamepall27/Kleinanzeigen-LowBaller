@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Web;
 using LowBaller.Application.Abstractions;
+using LowBaller.Application.Identification;
 
 namespace LowBaller.Infrastructure.MarketData.Ebay;
 
@@ -155,10 +156,18 @@ internal sealed class FakeEbayApiHandler(IProductCatalog catalog, TimeProvider t
         return Conditions[^1];
     }
 
-    /// <summary>Catalog products use their simulation anchor price; other texts get a stable price from 40 to 800 EUR.</summary>
+    /// <summary>
+    /// Catalog products use their simulation anchor price; accessories ("PS5 Controller") get a stable price from
+    /// 15 to 90 EUR, other texts one from 40 to 800 EUR.
+    /// </summary>
     private double AnchorPrice(string text)
     {
         var upper = text.ToUpperInvariant();
+        if (ListingFeatureExtractor.IsAccessoryOnly(TextNormalizer.Tokenize(text), 0))
+        {
+            return 15 + (uint)StableSeed(upper) % 76;
+        }
+
         var product = catalog.Products
             .Where(p => p.SimulationAnchorPriceEur > 0 && upper.Contains(p.Model.ToUpperInvariant(), StringComparison.Ordinal))
             .OrderByDescending(p => p.Model.Length)

@@ -63,6 +63,19 @@ public sealed class FakeEbayApiTests
     }
 
     [Fact]
+    public async Task Stand_in_prices_accessories_like_accessories()
+    {
+        using var services = BuildServices(new() { ["EBAY_FAKE_API"] = "true" });
+        var ebay = services.GetServices<IMarketDataProvider>().OfType<EbayBrowseMarketDataProvider>().Single();
+
+        var result = await ebay.GetComparablesAsync(Query("Sony DualSense Controller PS5") with { IsAccessory = true }, CancellationToken.None);
+
+        var products = result.Listings.Where(l => !l.IsAccessoryOnly && !l.IsDefective).Select(l => l.Price).ToArray();
+        Assert.NotEmpty(products);
+        Assert.All(products, price => Assert.InRange(price, 10m, 200m));
+    }
+
+    [Fact]
     public async Task Stand_in_rejects_search_without_token_like_ebay()
     {
         using var handler = new FakeEbayApiHandler(TestData.Catalog, new FixedTimeProvider(TestData.Now));
