@@ -254,6 +254,89 @@ public sealed class DynamicProductTests
     }
 
     [Fact]
+    public async Task Bundle_value_is_the_sum_of_its_valued_parts()
+    {
+        var provider = new FakeTextProvider(
+        [
+            .. Enumerable.Range(0, 8).Select(i => Comparable($"Microsoft Xbox Series X 1TB Konsole {i}", 300 + i)),
+            .. Enumerable.Range(0, 8).Select(i => Comparable($"Thrustmaster TMX Lenkrad Force Feedback {i}", 120 + i)),
+            .. Enumerable.Range(0, 8).Select(i => Comparable($"Xbox Series X Controller Wireless {i}", 40 + i)),
+        ]);
+
+        var result = await CreateAnalysis(provider).AnalyzeAsync(
+            TestData.Listing("Xbox Series X Halo Edition + TMX Lenkrad + 2 Controller + Spiele", price: 550), CancellationToken.None);
+
+        Assert.Equal(AnalysisStatus.Analyzed, result.Status);
+        Assert.Equal(4, result.Bundle.Count);
+        Assert.Equal("Main", result.Bundle[0].Kind);
+        Assert.Contains("Halo Edition", result.Bundle[0].Name, StringComparison.Ordinal);
+        Assert.InRange(result.Bundle[1].TotalValue!.Value, 110m, 135m);
+        Assert.Equal(2, result.Bundle[2].Quantity);
+        Assert.InRange(result.Bundle[2].TotalValue!.Value, 75m, 100m);
+        Assert.Null(result.Bundle[3].TotalValue);
+
+        var sum = result.Bundle.Sum(item => item.TotalValue ?? 0);
+        Assert.Equal(Math.Round(sum, 0), result.Valuation!.EstimatedMarketValue);
+        Assert.True(result.Valuation.ConfidenceScore < result.Bundle[0].ConfidenceScore);
+        Assert.Contains(result.Valuation.ValuationWarnings, w => w.StartsWith("Nicht bewertet: Spiele", StringComparison.Ordinal));
+        Assert.Contains(result.Explanation, line => line.StartsWith("Kombi-Angebot:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Ai_bundle_items_replace_the_title_split()
+    {
+        var ai = new FakeAi(new AiExtractionResult
+        {
+            Manufacturer = "Microsoft",
+            Model = "Xbox Series X",
+            Confidence = 0.9,
+            Edition = "Halo Infinite Limited Edition",
+            BundleItems =
+            [
+                new BundleComponent { Name = "Thrustmaster TMX", SearchQuery = "Thrustmaster TMX Force Feedback", Kind = BundleComponentKind.Product },
+                new BundleComponent { Name = "Xbox Wireless Controller", SearchQuery = "Xbox Series Controller", Quantity = 2, Kind = BundleComponentKind.Accessory },
+            ],
+        });
+        var service = new ProductIdentificationService(TestData.Catalog, Options.Create(new IdentificationOptions()), NullLogger<ProductIdentificationService>.Instance, ai);
+
+        var result = await service.IdentifyAsync(TestData.Listing("Xbox Series X Halo Edition + TMX Lenkrad + 2 Controller + Spiele"), CancellationToken.None);
+
+        Assert.Equal("microsoft-xbox-series-x", result.CatalogId);
+        Assert.Equal("Halo Infinite Limited Edition", result.Edition);
+        Assert.Equal(["Thrustmaster TMX", "Xbox Wireless Controller"], result.BundleComponents.Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task Single_products_have_no_bundle()
+    {
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(TestData.Listing("Xbox Series X 1TB mit OVP"), CancellationToken.None);
+
+        Assert.Empty(result.BundleComponents);
+    }
+
+    [Fact]
+    public void Parses_bundle_items_from_ai_answer()
+    {
+        var result = ProductExtractionPrompt.Parse("""
+            { "is_product": true, "catalog_id": "microsoft-xbox-series-x", "category": "GameConsole", "manufacturer": "Microsoft",
+              "model": "Xbox Series X", "search_query": "Xbox Series X", "storage_gb": 1024, "condition": "LikeNew",
+              "is_accessory_only": false, "confidence": 0.9, "edition": "Halo Edition",
+              "bundle_items": [
+                { "name": "Thrustmaster TMX", "search_query": "Thrustmaster TMX", "quantity": 1, "kind": "product" },
+                { "name": "Controller", "search_query": "Xbox Controller", "quantity": 2, "kind": "accessory" },
+                { "name": "Spiele", "search_query": "Spiele", "quantity": 1, "kind": "unspecified" } ] }
+            """);
+
+        Assert.NotNull(result);
+        Assert.Equal("Halo Edition", result.Edition);
+        Assert.Equal(3, result.BundleItems.Count);
+        Assert.Equal(2, result.BundleItems[1].Quantity);
+        Assert.Equal(BundleComponentKind.Accessory, result.BundleItems[1].Kind);
+        Assert.Null(result.BundleItems[2].SearchQuery);
+        Assert.False(result.BundleItems[2].CanBeValued);
+    }
+
+    [Fact]
     public async Task Unknown_products_are_not_identified_without_a_text_based_source()
     {
         var time = new FixedTimeProvider(TestData.Now);

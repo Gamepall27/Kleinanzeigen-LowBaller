@@ -35,6 +35,8 @@ export type PricePointType = 'Sold' | 'ActiveListing' | 'Dealer' | 'New' | 'Refu
 
 export interface ProductIdentification {
   isIdentified: boolean;
+  /** Special edition of the main product, e.g. "Halo Edition". */
+  edition?: string;
   catalogId?: string;
   category: string;
   manufacturer?: string;
@@ -116,6 +118,24 @@ export interface Negotiation {
   estimatedResaleValue: number;
 }
 
+export type BundleItemKind = 'Main' | 'Product' | 'Accessory' | 'Game' | 'Unspecified';
+
+/** One part of a combination offer, valued on its own. */
+export interface BundleItem {
+  name: string;
+  quantity: number;
+  kind: BundleItemKind;
+  searchQuery?: string;
+  unitValue?: number;
+  totalValue?: number;
+  lowerValue?: number;
+  upperValue?: number;
+  confidenceScore?: number;
+  sampleSize: number;
+  /** Why a part has no value, or other remarks. */
+  note?: string;
+}
+
 export interface ListingAnalysis {
   listingId: string;
   status: AnalysisStatus;
@@ -128,6 +148,8 @@ export interface ListingAnalysis {
   negotiation?: Negotiation;
   explanation: string[];
   depreciatingFactors: string[];
+  /** Breakdown of a combination offer (main product first). Missing or empty for single products. */
+  bundle?: BundleItem[];
   isSimulated: boolean;
   /** AI recognised the product or collected comparables. */
   isAiAssisted?: boolean;

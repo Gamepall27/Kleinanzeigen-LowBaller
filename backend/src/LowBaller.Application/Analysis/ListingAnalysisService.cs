@@ -141,6 +141,12 @@ public sealed class ListingAnalysisService(
             valuation = valuation with { ValuationWarnings = [.. marketData.Warnings, .. valuation.ValuationWarnings] };
         }
 
+        IReadOnlyList<BundleItemValuation> bundle = [];
+        if (product.BundleComponents.Count > 0 && valuation.Status == ValuationStatus.Estimated)
+        {
+            (valuation, bundle) = await ValuateBundleAsync(product, valuation, cancellationToken).ConfigureAwait(false);
+        }
+
         var askingPrice = listing.PriceKind is ListingPriceKind.GiveAway or ListingPriceKind.OnRequest ? null : listing.Price;
         var deviation = ratingClassifier.ComputeDeviationPercent(askingPrice, valuation.EstimatedMarketValue);
         var rating = ratingClassifier.Classify(askingPrice, valuation);
@@ -157,12 +163,148 @@ public sealed class ListingAnalysisService(
             PriceDeviationPercent = deviation,
             Rating = rating,
             Negotiation = negotiation,
-            Explanation = BuildExplanation(product, valuation, askingPrice, deviation),
+            Explanation = BuildExplanation(product, valuation, askingPrice, deviation, bundle),
             DepreciatingFactors = BuildDepreciatingFactors(product),
+            Bundle = bundle,
             IsSimulated = valuation.IsSimulated,
             IsAiAssisted = isAiAssisted,
             AnalyzedAt = now,
         };
+    }
+
+    /// <summary>
+    /// Values every further part of a combination offer on its own and adds the values to the main product's.
+    /// Parts that cannot be valued (vague "Spiele", no data) are listed with a reason and lower the confidence,
+    /// because the bundle value is then too low rather than too high.
+    /// </summary>
+    private async Task<(ValuationResult Valuation, IReadOnlyList<BundleItemValuation> Items)> ValuateBundleAsync(
+        ProductIdentification product,
+        ValuationResult mainValuation,
+        CancellationToken cancellationToken)
+    {
+        var mainName = product.Edition is null ? product.Model ?? "Hauptprodukt" : $"{product.Model} {product.Edition}";
+        var items = new List<BundleItemValuation>
+        {
+            new()
+            {
+                Name = mainName,
+                Kind = "Main",
+                SearchQuery = product.SearchQuery,
+                UnitValue = mainValuation.EstimatedMarketValue,
+                TotalValue = mainValuation.EstimatedMarketValue,
+                LowerValue = mainValuation.LowerMarketValue,
+                UpperValue = mainValuation.UpperMarketValue,
+                ConfidenceScore = mainValuation.ConfidenceScore,
+                SampleSize = mainValuation.SampleSize,
+                Note = product.Edition is null ? null : "Sonderedition: bewertet wie das Standardmodell",
+            },
+        };
+
+        var parts = await Task.WhenAll(product.BundleComponents.Take(8)
+            .Select(component => ValuateBundleComponentAsync(product, component, cancellationToken))).ConfigureAwait(false);
+        items.AddRange(parts.Select(part => part.Item));
+
+        var valued = items.Where(item => item.TotalValue is not null).ToList();
+        var total = valued.Sum(item => item.TotalValue!.Value);
+        var lower = valued.Sum(item => (item.LowerValue ?? item.UnitValue!.Value) * item.Quantity);
+        var upper = valued.Sum(item => (item.UpperValue ?? item.UnitValue!.Value) * item.Quantity);
+
+        // Value-weighted confidence of the valued parts, lowered for every part without a value.
+        var weightedConfidence = total > 0
+            ? valued.Sum(item => (double)item.TotalValue!.Value * (item.ConfidenceScore ?? 0)) / (double)total
+            : mainValuation.ConfidenceScore;
+        var unvalued = items.Count - valued.Count;
+        var bundleFactor = Math.Max(0.5, 0.95 * Math.Pow(0.85, unvalued));
+        var confidence = (int)Math.Round(Math.Clamp(weightedConfidence * bundleFactor, 0, 100));
+
+        var warnings = new List<string> { "Kombi-Angebot: Der Marktwert ist die Summe der einzeln bewerteten Bestandteile." };
+        if (unvalued > 0)
+        {
+            var names = string.Join(", ", items.Where(item => item.TotalValue is null).Select(item => item.Name));
+            warnings.Add($"Nicht bewertet: {names}. Der tatsächliche Wert des Angebots liegt eher höher.");
+        }
+
+        var valuation = mainValuation with
+        {
+            EstimatedMarketValue = Math.Round(total, 0),
+            LowerMarketValue = Math.Round(lower, 0),
+            UpperMarketValue = Math.Round(upper, 0),
+            ConfidenceScore = confidence,
+            ValuationMethod = "Kombi-Angebot: Summe der Einzelwerte",
+            ValuationWarnings = [.. warnings, .. mainValuation.ValuationWarnings],
+            IsSimulated = mainValuation.IsSimulated || parts.Any(part => part.IsSimulated),
+            DataSources = [.. mainValuation.DataSources.Concat(parts.SelectMany(part => part.DataSources)).Distinct()],
+            ConfidenceBreakdown =
+            [
+                .. mainValuation.ConfidenceBreakdown,
+                new ConfidenceComponent("Kombi-Angebot (bewertete Bestandteile)", bundleFactor, 0),
+            ],
+        };
+        return (valuation, items);
+    }
+
+    private async Task<(BundleItemValuation Item, bool IsSimulated, IReadOnlyList<string> DataSources)> ValuateBundleComponentAsync(
+        ProductIdentification main,
+        BundleComponent component,
+        CancellationToken cancellationToken)
+    {
+        var item = new BundleItemValuation
+        {
+            Name = component.Name,
+            Quantity = component.Quantity,
+            Kind = component.Kind.ToString(),
+            SearchQuery = component.SearchQuery,
+        };
+        if (!component.CanBeValued)
+        {
+            return (item with { Note = "Zu unbestimmt für eine Bewertung" }, false, []);
+        }
+
+        if (!marketDataService.SupportsDynamicProducts)
+        {
+            return (item with { Note = "Keine Datenquelle für die Suche per Suchbegriff" }, false, []);
+        }
+
+        var slug = string.Join('-', TextNormalizer.Tokenize(component.SearchQuery));
+        var target = new ProductIdentification
+        {
+            IsIdentified = true,
+            CatalogId = ProductIdentification.DynamicIdPrefix + slug,
+            Model = component.SearchQuery,
+            SearchQuery = component.SearchQuery,
+            Condition = main.Condition,
+            Confidence = _identificationOptions.FreeTextConfidence,
+            Method = IdentificationMethod.FreeText,
+            IsAccessoryOnly = component.Kind == BundleComponentKind.Accessory,
+        };
+        var query = new MarketDataQuery
+        {
+            CatalogId = target.CatalogId,
+            VariantKey = target.VariantKey ?? target.CatalogId,
+            Category = ProductCategory.Unknown,
+            Manufacturer = string.Empty,
+            Model = component.SearchQuery!,
+            SearchQuery = component.SearchQuery!,
+            IsDynamicProduct = true,
+            IsAccessory = target.IsAccessoryOnly,
+        };
+
+        var marketData = await marketDataService.GetComparablesAsync(query, cancellationToken).ConfigureAwait(false);
+        var valuation = valuationService.Valuate(target, marketData.Listings, marketData.DataSources);
+        if (valuation.Status != ValuationStatus.Estimated || valuation.EstimatedMarketValue is not { } unit)
+        {
+            return (item with { SampleSize = valuation.SampleSize, Note = "Zu wenige Vergleichspreise" }, valuation.IsSimulated, marketData.DataSources);
+        }
+
+        return (item with
+        {
+            UnitValue = unit,
+            TotalValue = unit * component.Quantity,
+            LowerValue = valuation.LowerMarketValue,
+            UpperValue = valuation.UpperMarketValue,
+            ConfidenceScore = valuation.ConfidenceScore,
+            SampleSize = valuation.SampleSize,
+        }, valuation.IsSimulated, marketData.DataSources);
     }
 
     private ProductIdentification PromoteToFreeTextProduct(ProductIdentification product)
@@ -199,11 +341,23 @@ public sealed class ListingAnalysisService(
         return null;
     }
 
-    private static List<string> BuildExplanation(ProductIdentification product, ValuationResult valuation, decimal? askingPrice, double? deviation)
+    private static List<string> BuildExplanation(
+        ProductIdentification product,
+        ValuationResult valuation,
+        decimal? askingPrice,
+        double? deviation,
+        IReadOnlyList<BundleItemValuation> bundle)
     {
         var lines = new List<string>();
         var variant = product.StorageGb is { } storage ? $"{product.Model} ({FormatStorage(storage)})" : product.Model;
         lines.Add($"Erkannt als {variant} – Erkennungssicherheit {product.Confidence * 100:0} %.");
+        if (bundle.Count > 0)
+        {
+            var parts = bundle.Select(item => item.TotalValue is { } total
+                ? string.Create(German, $"{(item.Quantity > 1 ? $"{item.Quantity}× " : string.Empty)}{item.Name} {total:0} €")
+                : $"{item.Name} (nicht bewertet)");
+            lines.Add(string.Create(German, $"Kombi-Angebot: {string.Join(" + ", parts)} = {valuation.EstimatedMarketValue:0} €."));
+        }
 
         if (valuation.Status != ValuationStatus.Estimated)
         {

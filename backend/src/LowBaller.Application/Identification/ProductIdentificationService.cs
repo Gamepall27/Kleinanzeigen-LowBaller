@@ -143,12 +143,16 @@ public sealed class ProductIdentificationService : IProductIdentificationService
 
             notes.Add("Kein Produkt aus dem unterstützten Katalog erkannt.");
             var manufacturer = GetAttribute(listing, "Marke");
+            var titleBundle = BundleDetector.Split(listing.Title);
+            var mainTitle = titleBundle.Components.Count > 0 ? titleBundle.MainSegment : listing.Title;
             var unidentified = ProductIdentification.Unidentified(notes) with
             {
                 IsAccessoryOnly = ListingFeatureExtractor.IsAccessoryOnly(titleTokens, 0),
                 Manufacturer = manufacturer,
                 StorageGb = ListingFeatureExtractor.DetectStorageValues(titleTokens).Cast<int?>().FirstOrDefault(),
-                SearchQuery = SearchQueryBuilder.FromTitle(listing.Title, manufacturer, _options.MaxSearchQueryWords),
+                SearchQuery = SearchQueryBuilder.FromTitle(BundleDetector.RemoveEdition(mainTitle), manufacturer, _options.MaxSearchQueryWords),
+                BundleComponents = titleBundle.Components,
+                Edition = titleBundle.Edition,
             };
             var identified = ApplyFeatures(unidentified, features, listing);
             return identified.IsAccessoryOnly ? AsAccessory(identified) : identified;
@@ -214,6 +218,31 @@ public sealed class ProductIdentificationService : IProductIdentificationService
         if (ruleBased.IsAccessoryOnly)
         {
             return await IdentifyAccessoryAsync(listing, features, product.Manufacturer, cancellationToken).ConfigureAwait(false);
+        }
+
+        // Combination offer ("Xbox Series X + TMX Lenkrad + 2 Controller + Spiele"): the AI, when available,
+        // names the further parts more precisely than the title split.
+        var bundle = BundleDetector.Split(listing.Title, product.Model);
+        if (bundle.Components.Count > 0)
+        {
+            ruleBased = ruleBased with { BundleComponents = bundle.Components, Edition = bundle.Edition };
+            var aiBundle = await TryAiExtractionAsync(listing, cancellationToken).ConfigureAwait(false);
+            if (aiBundle is { BundleComponents.Count: > 0, IsAccessoryOnly: false })
+            {
+                ruleBased = ruleBased with
+                {
+                    BundleComponents = aiBundle.BundleComponents,
+                    Edition = aiBundle.Edition ?? bundle.Edition,
+                    Notes = [.. ruleBased.Notes, $"Bestandteile des Kombi-Angebots per KI ({_aiProvider!.Name}) erkannt."],
+                };
+            }
+
+            return ruleBased;
+        }
+
+        if (bundle.Edition is not null)
+        {
+            ruleBased = ruleBased with { Edition = bundle.Edition };
         }
 
         if (ruleBased.Confidence >= _options.AiFallbackThreshold)
@@ -432,6 +461,8 @@ public sealed class ProductIdentificationService : IProductIdentificationService
                 Method = IdentificationMethod.Llm,
                 IsAccessoryOnly = result.IsAccessoryOnly,
                 SearchQuery = ComposeSearchQuery(product.Manufacturer, product.Model),
+                BundleComponents = result.BundleItems,
+                Edition = result.Edition,
                 Notes = [$"Produkt per KI ({_aiProvider.Name}) erkannt und gegen den Katalog validiert."],
             };
         }
@@ -473,6 +504,8 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             Method = IdentificationMethod.Llm,
             IsAccessoryOnly = result.IsAccessoryOnly,
             SearchQuery = searchQuery.Length > 120 ? searchQuery[..120] : searchQuery,
+            BundleComponents = result.IsAccessoryOnly ? [] : result.BundleItems,
+            Edition = result.Edition,
             Notes = [$"Produkt nicht im Katalog – per KI ({providerName}) erkannt. Bitte Modell prüfen."],
         };
     }
@@ -482,7 +515,7 @@ public sealed class ProductIdentificationService : IProductIdentificationService
         ListingSnapshot listing,
         CancellationToken cancellationToken)
     {
-        var cacheKey = $"ai-extraction:v2:{provider.Name}:{HashListingText(listing)}";
+        var cacheKey = $"ai-extraction:v3:{provider.Name}:{HashListingText(listing)}";
         if (_cache is not null)
         {
             var cached = await _cache.GetAsync<CachedAiExtraction>(cacheKey, cancellationToken).ConfigureAwait(false);

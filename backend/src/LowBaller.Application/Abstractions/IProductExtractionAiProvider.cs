@@ -30,6 +30,12 @@ public sealed record AiExtractionResult
     public ItemCondition Condition { get; init; } = ItemCondition.Unknown;
     public bool IsAccessoryOnly { get; init; }
     public double Confidence { get; init; }
+
+    /// <summary>Special edition of the main product (e.g. "Halo Edition").</summary>
+    public string? Edition { get; init; }
+
+    /// <summary>Further parts of a combination offer, sold in addition to the main product.</summary>
+    public IReadOnlyList<BundleComponent> BundleItems { get; init; } = [];
 }
 
 /// <summary>

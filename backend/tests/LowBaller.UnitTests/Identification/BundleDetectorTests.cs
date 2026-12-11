@@ -1,0 +1,78 @@
+using LowBaller.Application.Identification;
+using LowBaller.Domain.Products;
+
+namespace LowBaller.UnitTests.Identification;
+
+public sealed class BundleDetectorTests
+{
+    [Fact]
+    public void Splits_console_bundle_into_parts_with_quantities()
+    {
+        var split = BundleDetector.Split("xbox Series X Halo Edition + TMX Lenkrad + 2 Controller + Spiele", "Xbox Series X");
+
+        Assert.Equal("xbox Series X Halo Edition", split.MainSegment);
+        Assert.Equal("Halo Edition", split.Edition);
+        Assert.Collection(
+            split.Components,
+            wheel =>
+            {
+                Assert.Equal(BundleComponentKind.Product, wheel.Kind);
+                Assert.Equal("TMX Lenkrad", wheel.SearchQuery);
+            },
+            controllers =>
+            {
+                Assert.Equal(BundleComponentKind.Accessory, controllers.Kind);
+                Assert.Equal(2, controllers.Quantity);
+                // A single "X" is a filler word in search phrases; Series X|S controllers are the same anyway.
+                Assert.Equal("Xbox Series Controller", controllers.SearchQuery);
+            },
+            games =>
+            {
+                Assert.Equal(BundleComponentKind.Unspecified, games.Kind);
+                Assert.False(games.CanBeValued);
+            });
+    }
+
+    [Theory]
+    [InlineData("PS5 Digital 2 Controller", 2)]
+    [InlineData("PS5 Disc + 2x Controller", 2)]
+    [InlineData("PS5 Disc und zwei Controller", 2)]
+    [InlineData("PS5 Disc inkl. Controller", 1)]
+    public void Detects_controller_count(string title, int expected)
+    {
+        var split = BundleDetector.Split(title, "PlayStation 5 (Disc)");
+
+        var controller = Assert.Single(split.Components);
+        Assert.Equal(expected, controller.Quantity);
+        Assert.Equal("PlayStation 5 Controller", controller.SearchQuery);
+    }
+
+    [Theory]
+    [InlineData("iPhone 15 Pro 256GB mit Hülle und Ladekabel")]
+    [InlineData("iPhone 15 Pro inkl. OVP + Rechnung")]
+    [InlineData("Gaming Laptop i7, 16GB RAM, RTX 3060")]
+    [InlineData("Gaming Laptop mit RTX 3060 und 16 GB RAM")]
+    [InlineData("PS5 Digital Edition")]
+    [InlineData("Samsung Galaxy S23 128GB + 8GB")]
+    public void Ignores_minor_extras_and_specs(string title)
+    {
+        Assert.Empty(BundleDetector.Split(title).Components);
+    }
+
+    [Fact]
+    public void Variant_editions_are_not_special_editions()
+    {
+        Assert.Null(BundleDetector.Split("PS5 Digital Edition + Controller").Edition);
+        Assert.Equal("Spider-Man Edition", BundleDetector.Split("PS5 Spider-Man Edition").Edition);
+    }
+
+    [Fact]
+    public void Named_games_are_valued()
+    {
+        var split = BundleDetector.Split("Nintendo Switch OLED + Spiel Zelda Tears of the Kingdom", "Nintendo Switch OLED");
+
+        var game = Assert.Single(split.Components);
+        Assert.Equal(BundleComponentKind.Game, game.Kind);
+        Assert.Equal("Zelda Tears of Kingdom", game.SearchQuery);
+    }
+}
