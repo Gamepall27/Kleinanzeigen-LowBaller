@@ -1,0 +1,171 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+
+namespace LowBaller.IntegrationTests;
+
+public sealed class ApiTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+{
+    private readonly HttpClient _client = factory.CreateClient();
+
+    private static object Listing(string id, string title, decimal? price = 650, string priceKind = "Negotiable") => new
+    {
+        listingId = id,
+        url = $"https://www.kleinanzeigen.de/s-anzeige/test/{id}-173-1234",
+        title,
+        description = "Sehr guter Zustand, mit OVP.",
+        price,
+        priceKind,
+        attributes = new Dictionary<string, string> { ["Zustand"] = "Sehr Gut" },
+    };
+
+    [Fact]
+    public async Task Health_endpoint_reports_healthy()
+    {
+        var response = await _client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Healthy", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Analyze_returns_valuation_with_simulated_flag()
+    {
+        var response = await _client.PostAsJsonAsync("/api/v1/listings/analyze", new { listings = new[] { Listing("1001", "Apple iPhone 15 Pro 256GB Titan Blau") } });
+        response.EnsureSuccessStatusCode();
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.True(root.GetProperty("containsSimulatedData").GetBoolean());
+
+        var result = root.GetProperty("results")[0];
+        Assert.Equal("Analyzed", result.GetProperty("status").GetString());
+        Assert.Equal("1001", result.GetProperty("listingId").GetString());
+        Assert.True(result.GetProperty("isSimulated").GetBoolean());
+
+        var valuation = result.GetProperty("valuation");
+        Assert.True(valuation.GetProperty("estimatedMarketValue").GetDecimal() > 0);
+        Assert.True(valuation.GetProperty("lowerMarketValue").GetDecimal() <= valuation.GetProperty("upperMarketValue").GetDecimal());
+        Assert.InRange(valuation.GetProperty("confidenceScore").GetInt32(), 0, 100);
+        Assert.True(valuation.GetProperty("comparableListings").GetArrayLength() > 0);
+        Assert.Equal("Simulation (simuliert)", valuation.GetProperty("dataSources")[0].GetString());
+        Assert.False(string.IsNullOrEmpty(result.GetProperty("rating").GetString()));
+        Assert.True(result.GetProperty("negotiation").GetProperty("aggressiveOffer").GetDecimal() > 0);
+    }
+
+    [Fact]
+    public async Task Analyze_handles_mixed_batch()
+    {
+        var listings = new[]
+        {
+            Listing("2001", "PS5 Digital Edition", 300),
+            Listing("2002", "Hülle für iPhone 15", 10),
+            Listing("2003", "Suche iPhone 13", null, "Unknown"),
+            Listing("2004", "Gartenstuhl Holz", 20),
+            Listing("2005", "iPhone 13 128GB", 0, "GiveAway"),
+        };
+
+        var response = await _client.PostAsJsonAsync("/api/v1/listings/analyze", new { listings });
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var statuses = json.RootElement.GetProperty("results").EnumerateArray()
+            .ToDictionary(r => r.GetProperty("listingId").GetString()!, r => r.GetProperty("status").GetString());
+
+        Assert.Equal("Analyzed", statuses["2001"]);
+        Assert.Equal("NotApplicable", statuses["2002"]);
+        Assert.Equal("NotApplicable", statuses["2003"]);
+        Assert.Equal("NotIdentified", statuses["2004"]);
+        Assert.Equal("NotApplicable", statuses["2005"]);
+    }
+
+    [Theory]
+    [InlineData("""{"listings":[]}""")]
+    [InlineData("""{"listings":[{"listingId":"a b","title":"x"}]}""")]
+    [InlineData("""{"listings":[{"listingId":"1","title":""}]}""")]
+    [InlineData("""{"listings":[{"listingId":"1","title":"iPhone","url":"https://evil.example.com/x"}]}""")]
+    [InlineData("""{"listings":[{"listingId":"1","title":"iPhone","price":-5}]}""")]
+    public async Task Analyze_rejects_invalid_input(string body)
+    {
+        using var content = new StringContent(body, System.Text.Encoding.UTF8, "application/json");
+        var response = await _client.PostAsync("/api/v1/listings/analyze", content);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Analyze_rejects_too_many_listings()
+    {
+        var listings = Enumerable.Range(0, 31).Select(i => Listing($"{3000 + i}", "iPhone 13")).ToArray();
+        var response = await _client.PostAsJsonAsync("/api/v1/listings/analyze", new { listings });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Identify_returns_structured_product()
+    {
+        var response = await _client.PostAsJsonAsync("/api/v1/products/identify", new { title = "Apple iPhone 15 Pro 256GB Titan Blau, Akku 89%, mit OVP" });
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.Equal("iPhone 15 Pro", json.RootElement.GetProperty("model").GetString());
+        Assert.Equal(256, json.RootElement.GetProperty("storageGb").GetInt32());
+        Assert.Equal(89, json.RootElement.GetProperty("batteryHealthPercent").GetInt32());
+    }
+
+    [Fact]
+    public async Task Meta_lists_simulation_provider()
+    {
+        using var json = JsonDocument.Parse(await _client.GetStringAsync("/api/v1/meta"));
+        var provider = json.RootElement.GetProperty("providers")[0];
+
+        Assert.Equal("Simulation", provider.GetProperty("name").GetString());
+        Assert.True(provider.GetProperty("simulated").GetBoolean());
+        Assert.True(json.RootElement.GetProperty("catalogProductCount").GetInt32() > 50);
+    }
+
+    [Fact]
+    public async Task OpenApi_document_is_available()
+    {
+        var document = await _client.GetStringAsync("/openapi/v1.json");
+        Assert.Contains("/api/v1/listings/analyze", document, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Responses_carry_security_headers()
+    {
+        var response = await _client.GetAsync("/health");
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
+    }
+
+    [Fact]
+    public async Task Cors_is_closed_by_default()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Options, "/api/v1/listings/analyze");
+        request.Headers.Add("Origin", "https://evil.example.com");
+        request.Headers.Add("Access-Control-Request-Method", "POST");
+
+        var response = await _client.SendAsync(request);
+        Assert.False(response.Headers.Contains("Access-Control-Allow-Origin"));
+    }
+
+    [Fact]
+    public async Task Rate_limiting_rejects_excess_requests()
+    {
+        using var limited = factory.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("RateLimiting:PermitLimit", "2");
+            builder.UseSetting("RateLimiting:Window", "00:01:00");
+        });
+        var client = limited.CreateClient();
+
+        var codes = new List<HttpStatusCode>();
+        for (var i = 0; i < 3; i++)
+        {
+            codes.Add((await client.GetAsync("/api/v1/meta")).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, codes[^1]);
+    }
+}

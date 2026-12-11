@@ -1,0 +1,159 @@
+# Kleinanzeigen LowBaller
+
+Chrome-Erweiterung für [kleinanzeigen.de](https://www.kleinanzeigen.de), die Produkte in Anzeigen erkennt, ihren Gebrauchtmarktwert statistisch schätzt und das Ergebnis direkt neben dem Angebotspreis anzeigt – inklusive Preisspanne, Konfidenz, Vergleichsdaten und Verhandlungsempfehlung.
+
+> **Status: Phase 1 (MVP).** Es sind noch keine echten Marktdatenquellen angebunden. Alle Vergleichspreise stammen aus einem reproduzierbaren **Simulator** und sind in der Oberfläche überall als `SIM` bzw. „Simulierte Daten“ gekennzeichnet. Siehe [PROGRESS.md](PROGRESS.md) und [ROADMAP.md](ROADMAP.md).
+
+![Bewertungen in der Ergebnisliste](docs/images/badges.png)
+
+![Erweitertes Analysefenster](docs/images/analysis-panel.png)
+
+*(Screenshots aus dem End-to-End-Test mit einer synthetischen Ergebnisseite.)*
+
+## Funktionen in Phase 1
+
+- **Integration in Kleinanzeigen:** Suchergebnisse, Kategorieseiten, einzelne Anzeigen und nachgeladene Angebote (MutationObserver). Merkliste nach bestem Wissen über dieselben Selektoren (nicht verifiziert, da Login nötig).
+- **Kompakte Bewertung neben dem Preis:** Marktwert, Abweichung, Farbklasse (dunkelgrün bis rot, neutral bei unzureichenden Daten), Spanne, Konfidenz, Anzahl Vergleiche.
+- **Erweitertes Analysefenster:** Marktwert, Spanne mit Preisbalken, Abweichung, Konfidenz, Vergleichsangebote, aggressives Einstiegsangebot, empfohlenes Angebot, Wiederverkaufswert, Begründung, wertmindernde Faktoren, Hinweise, Quellen und Methode.
+- **Produkterkennung** (regelbasiert, hybrid): Normalisierung, Katalogabgleich mit 117 Produkten aus allen 10 Startkategorien, Tippfehlertoleranz, Modellnummern, strukturierte Anzeigendetails, Speicher/VRAM, Farbe, Akkuzustand, Zustand, Zubehör, OVP, Garantie, Defekte (mit Verneinungserkennung), Zubehör-, Gesuch- und Mehrfachangebot-Erkennung. Eine KI-Schnittstelle ist vorbereitet, aber nicht aktiv.
+- **Statistische Bewertungs-Engine:** gewichteter Median, Perzentile, IQR, MAD, robuste Ausreißererkennung, Zeit-, Quellen- und Ähnlichkeitsgewichtung, Zustandsnormalisierung, nachvollziehbarer Konfidenz-Score. Bei zu wenig Daten wird bewusst **kein** Wert angezeigt.
+- **Performance & Kosten:** standardmäßig Analyse erst per Klick, optional automatisch nur für sichtbare Anzeigen (IntersectionObserver). Batching, Deduplizierung, lokaler Browser-Cache, Redis-Cache pro Produktvariante, Timeouts, Retries mit Exponential Backoff, Circuit Breaker.
+- Light- und Dark-Mode, konfigurierbare Schwellenwerte.
+
+## Architektur in Kürze
+
+```
+extension/   Chrome-Erweiterung (TypeScript strict, Manifest V3, React, Vite, Tailwind)
+  src/content/      Content Script: Selektoren, Extraktion, Scanner, Badge + Analysefenster (Shadow DOM)
+  src/background/   Service Worker: API-Client, Batching, Cache
+  src/popup, options  Einstellungen
+backend/     ASP.NET Core Web API (.NET 10 LTS), Clean Architecture
+  src/LowBaller.Domain          Domänenmodelle
+  src/LowBaller.Application     Produkterkennung, Bewertung, Preisbewertung, Use Cases
+  src/LowBaller.Infrastructure  Produktkatalog, MockMarketDataProvider, Cache (Redis/In-Memory)
+  src/LowBaller.Api             Minimal API, OpenAPI, Rate Limiting, CORS, Logging
+  tests/                         Unit- und Integrationstests
+docs/        Architekturentscheidungen, rechtliche und Datenschutz-Fragen
+```
+
+Details und Begründungen: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Schnellstart
+
+### Voraussetzungen
+
+- [.NET SDK 10](https://dotnet.microsoft.com/download) **oder** Docker Desktop
+- Node.js 22 (für den Build der Erweiterung)
+- Google Chrome (oder ein anderer Chromium-Browser) ab Version 120
+
+### 1. Backend starten
+
+Mit Docker (API + Redis):
+
+```bash
+cp .env.example .env      # optional, Standardwerte funktionieren
+docker compose up --build
+```
+
+Oder direkt mit .NET (In-Memory-Cache statt Redis):
+
+```bash
+cd backend
+dotnet run --project src/LowBaller.Api
+```
+
+Die API läuft dann unter `http://localhost:5080`. Prüfen: `http://localhost:5080/health` liefert `Healthy`, die OpenAPI-Beschreibung liegt unter `http://localhost:5080/openapi/v1.json`.
+
+### 2. Erweiterung bauen und installieren
+
+```bash
+cd extension
+npm install
+npm run build
+```
+
+Dann in Chrome `chrome://extensions` öffnen, oben rechts den **Entwicklermodus** aktivieren, **„Entpackte Erweiterung laden“** wählen und den Ordner `extension/dist` auswählen.
+
+### 3. Benutzen
+
+1. Eine Suche auf kleinanzeigen.de öffnen, z. B. nach „iPhone 15 Pro“.
+2. Neben jedem Preis erscheint **„📊 Marktwert prüfen“**. Ein Klick startet die Analyse und öffnet das Analysefenster.
+3. Das farbige Badge bleibt neben dem Preis stehen; ein Klick darauf öffnet das Fenster erneut.
+
+Im Popup der Erweiterung lässt sich die automatische Analyse sichtbarer Anzeigen einschalten. Sie ist bewusst standardmäßig aus (siehe [rechtliche Fragen](docs/LEGAL_AND_PRIVACY.md)).
+
+## Konfiguration
+
+### Backend (Umgebungsvariablen, `__` trennt Ebenen)
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `ConnectionStrings__Redis` | leer | Redis-Verbindung. Leer = In-Memory-Cache |
+| `MarketData__Mock__Enabled` | `true` | Simulator für Marktdaten |
+| `MarketData__CacheDuration` | `06:00:00` | Cache-Dauer pro Produktvariante |
+| `MarketData__ProviderTimeout` | `00:00:08` | Timeout je Datenquelle |
+| `RateLimiting__PermitLimit` / `__Window` | `120` / `00:01:00` | Anfragen pro Client und Zeitfenster |
+| `Cors__AllowedOrigins__0` | leer | Erlaubte Browser-Origins (für die Erweiterung nicht nötig) |
+| `Logging__Format` | `simple` (`json` im Container) | Strukturierte JSON-Logs |
+| `PriceRating__*` | siehe `appsettings.json` | Standard-Schwellenwerte der Farbbewertung |
+| `Valuation__*` | siehe `ValuationOptions.cs` | Gewichte, Halbwertszeit, Mindeststichprobe, Ausreißerparameter |
+
+### Erweiterung (Einstellungsseite)
+
+Backend-URL (Standard `http://localhost:5080`; für eigene Server ist `https://` Pflicht und die Berechtigung wird zur Laufzeit angefragt), Analysemodus, Darstellung (System/Hell/Dunkel), Cache-Lebensdauer und alle Schwellenwerte der Farbklassen.
+
+## Entwicklung
+
+```bash
+# Backend
+cd backend
+dotnet build
+dotnet test                 # Unit- und Integrationstests
+
+# Erweiterung
+cd extension
+npm run typecheck
+npm test                    # Vitest + jsdom
+npm run dev                 # Watch-Build für Seiten und Service Worker
+npm run build               # Typecheck + Produktionsbuild nach dist/
+
+# End-to-End-Smoke-Test (Backend muss laufen; nutzt eine synthetische Kleinanzeigen-Seite)
+npx playwright install chromium   # einmalig, oder CHROME_PATH auf eine Chrome-Installation setzen
+npm run e2e
+```
+
+**Kleinanzeigen-Selektoren** liegen ausschließlich in [`extension/src/content/selectors.ts`](extension/src/content/selectors.ts). Ändert Kleinanzeigen das Markup, wird dort und in den HTML-Fixtures unter `extension/src/test/fixtures/` angepasst.
+
+**Neue Produkte oder Kategorien** werden im Katalog [`backend/src/LowBaller.Infrastructure/Catalog/product-catalog.json`](backend/src/LowBaller.Infrastructure/Catalog/product-catalog.json) ergänzt. Ein Test prüft automatisch, dass jeder Katalogeintrag über seinen eigenen Modellnamen erkannt wird.
+
+**Neue Marktdatenquellen** implementieren `IMarketDataProvider` und werden in `Infrastructure/DependencyInjection.cs` registriert. Jede Quelle ist einzeln deaktivierbar.
+
+### API
+
+| Methode | Pfad | Zweck |
+|---|---|---|
+| `POST` | `/api/v1/listings/analyze` | Bis zu 30 Anzeigen erkennen, bewerten und einstufen |
+| `POST` | `/api/v1/products/identify` | Nur Produkterkennung für einen Anzeigentext |
+| `GET` | `/api/v1/meta` | Version, aktive Datenquellen, Katalogumfang |
+| `GET` | `/health` | Health Check |
+| `GET` | `/openapi/v1.json` | OpenAPI-Dokument |
+
+## Externe Abhängigkeiten und fehlende Zugangsdaten
+
+| Abhängigkeit | Status | Benötigt |
+|---|---|---|
+| eBay Browse API (aktive Angebote) | nicht angebunden | eBay-Developer-Account, App-Keyset (Client ID/Secret), Production-Zugang |
+| Daten zu abgeschlossenen eBay-Verkäufen | nicht angebunden | Lizenzierter Zugang (z. B. Marketplace Insights API, nur mit Freigabe durch eBay) |
+| Idealo, Geizhals, Back Market | nicht angebunden | Offizielle Partner-/Affiliate-Schnittstellen und Nutzungsvereinbarung |
+| LLM-Extraktion | Schnittstelle vorbereitet, nicht aktiv | API-Schlüssel eines Anbieters oder lokales Modell |
+| PostgreSQL (Preishistorie) | Phase 2 | – |
+
+Zugangsdaten gehören ausschließlich in die Server-Konfiguration (Umgebungsvariablen/Secret-Store), niemals in die Erweiterung.
+
+## Rechtliches und Datenschutz
+
+Offene Fragen zu Nutzungsbedingungen, DSGVO und Chrome Web Store sind in [docs/LEGAL_AND_PRIVACY.md](docs/LEGAL_AND_PRIVACY.md) dokumentiert. Es wird keine Konformität behauptet, die nicht geprüft wurde.
+
+## Lizenz
+
+Siehe [LICENSE](LICENSE).

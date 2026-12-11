@@ -1,0 +1,2221 @@
+{
+ "_comment": "Reference catalog for rule-based identification. simulationAnchorPriceEur is ONLY used by the MockMarketDataProvider to generate reproducible test data; it is not a real market price.",
+ "products": [
+  {
+   "id": "apple-iphone-11",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 11",
+   "generation": "11",
+   "aliases": [
+    "iphone 11",
+    "apple iphone 11"
+   ],
+   "modelNumbers": [
+    "A2221"
+   ],
+   "storageOptionsGb": [
+    64,
+    128,
+    256
+   ],
+   "simulationAnchorPriceEur": 200,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-11-pro",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 11 Pro",
+   "generation": "11",
+   "aliases": [
+    "iphone 11 Pro",
+    "apple iphone 11 Pro"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    64,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 230,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-11-pro-max",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 11 Pro Max",
+   "generation": "11",
+   "aliases": [
+    "iphone 11 Pro Max",
+    "apple iphone 11 Pro Max"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    64,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 270,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-12",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 12",
+   "generation": "12",
+   "aliases": [
+    "iphone 12",
+    "apple iphone 12"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    64,
+    128,
+    256
+   ],
+   "simulationAnchorPriceEur": 240,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-12-mini",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 12 mini",
+   "generation": "12",
+   "aliases": [
+    "iphone 12 mini",
+    "apple iphone 12 mini"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    64,
+    128,
+    256
+   ],
+   "simulationAnchorPriceEur": 200,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-12-pro",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 12 Pro",
+   "generation": "12",
+   "aliases": [
+    "iphone 12 Pro",
+    "apple iphone 12 Pro"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 310,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-12-pro-max",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 12 Pro Max",
+   "generation": "12",
+   "aliases": [
+    "iphone 12 Pro Max",
+    "apple iphone 12 Pro Max"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 360,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-13",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 13",
+   "generation": "13",
+   "aliases": [
+    "iphone 13",
+    "apple iphone 13"
+   ],
+   "modelNumbers": [
+    "A2633"
+   ],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 330,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-13-mini",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 13 mini",
+   "generation": "13",
+   "aliases": [
+    "iphone 13 mini",
+    "apple iphone 13 mini"
+   ],
+   "modelNumbers": [
+    "A2628"
+   ],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 290,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-13-pro",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 13 Pro",
+   "generation": "13",
+   "aliases": [
+    "iphone 13 Pro",
+    "apple iphone 13 Pro"
+   ],
+   "modelNumbers": [
+    "A2638"
+   ],
+   "storageOptionsGb": [
+    128,
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 420,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-13-pro-max",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 13 Pro Max",
+   "generation": "13",
+   "aliases": [
+    "iphone 13 Pro Max",
+    "apple iphone 13 Pro Max"
+   ],
+   "modelNumbers": [
+    "A2643"
+   ],
+   "storageOptionsGb": [
+    128,
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 480,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-14",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 14",
+   "generation": "14",
+   "aliases": [
+    "iphone 14",
+    "apple iphone 14"
+   ],
+   "modelNumbers": [
+    "A2882"
+   ],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 400,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-14-plus",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 14 Plus",
+   "generation": "14",
+   "aliases": [
+    "iphone 14 Plus",
+    "apple iphone 14 Plus"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 440,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-14-pro",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 14 Pro",
+   "generation": "14",
+   "aliases": [
+    "iphone 14 Pro",
+    "apple iphone 14 Pro"
+   ],
+   "modelNumbers": [
+    "A2890"
+   ],
+   "storageOptionsGb": [
+    128,
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 520,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-14-pro-max",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 14 Pro Max",
+   "generation": "14",
+   "aliases": [
+    "iphone 14 Pro Max",
+    "apple iphone 14 Pro Max"
+   ],
+   "modelNumbers": [
+    "A2894"
+   ],
+   "storageOptionsGb": [
+    128,
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 590,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-15",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 15",
+   "generation": "15",
+   "aliases": [
+    "iphone 15",
+    "apple iphone 15"
+   ],
+   "modelNumbers": [
+    "A3090"
+   ],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 500,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-15-plus",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 15 Plus",
+   "generation": "15",
+   "aliases": [
+    "iphone 15 Plus",
+    "apple iphone 15 Plus"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 550,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-15-pro",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 15 Pro",
+   "generation": "15",
+   "aliases": [
+    "iphone 15 Pro",
+    "apple iphone 15 Pro"
+   ],
+   "modelNumbers": [
+    "A3102"
+   ],
+   "storageOptionsGb": [
+    128,
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 640,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-15-pro-max",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 15 Pro Max",
+   "generation": "15",
+   "aliases": [
+    "iphone 15 Pro Max",
+    "apple iphone 15 Pro Max"
+   ],
+   "modelNumbers": [
+    "A3106"
+   ],
+   "storageOptionsGb": [
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 740,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-16",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 16",
+   "generation": "16",
+   "aliases": [
+    "iphone 16",
+    "apple iphone 16"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 600,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-16-plus",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 16 Plus",
+   "generation": "16",
+   "aliases": [
+    "iphone 16 Plus",
+    "apple iphone 16 Plus"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 660,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-16-pro",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 16 Pro",
+   "generation": "16",
+   "aliases": [
+    "iphone 16 Pro",
+    "apple iphone 16 Pro"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 780,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-16-pro-max",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 16 Pro Max",
+   "generation": "16",
+   "aliases": [
+    "iphone 16 Pro Max",
+    "apple iphone 16 Pro Max"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 880,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-16e",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone 16e",
+   "generation": "16",
+   "aliases": [
+    "iphone 16e",
+    "apple iphone 16e"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 420,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-iphone-se-2022",
+   "category": "Smartphone",
+   "manufacturer": "Apple",
+   "family": "iPhone",
+   "model": "iPhone SE (2022)",
+   "generation": "3",
+   "aliases": [
+    "iphone se 2022",
+    "iphone se 3",
+    "iphone se 3 generation"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    64,
+    128,
+    256
+   ],
+   "simulationAnchorPriceEur": 180,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "samsung-galaxy-s21",
+   "category": "Smartphone",
+   "manufacturer": "Samsung",
+   "family": "Galaxy S",
+   "model": "Galaxy S21",
+   "generation": "21",
+   "aliases": [
+    "galaxy S21",
+    "samsung galaxy S21",
+    "samsung S21"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256
+   ],
+   "simulationAnchorPriceEur": 180,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "samsung-galaxy-s21-ultra",
+   "category": "Smartphone",
+   "manufacturer": "Samsung",
+   "family": "Galaxy S",
+   "model": "Galaxy S21 Ultra",
+   "generation": "21",
+   "aliases": [
+    "galaxy S21 Ultra",
+    "samsung galaxy S21 Ultra",
+    "samsung S21 Ultra"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 260,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "samsung-galaxy-s22",
+   "category": "Smartphone",
+   "manufacturer": "Samsung",
+   "family": "Galaxy S",
+   "model": "Galaxy S22",
+   "generation": "22",
+   "aliases": [
+    "galaxy S22",
+    "samsung galaxy S22",
+    "samsung S22"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256
+   ],
+   "simulationAnchorPriceEur": 220,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "samsung-galaxy-s22-ultra",
+   "category": "Smartphone",
+   "manufacturer": "Samsung",
+   "family": "Galaxy S",
+   "model": "Galaxy S22 Ultra",
+   "generation": "22",
+   "aliases": [
+    "galaxy S22 Ultra",
+    "samsung galaxy S22 Ultra",
+    "samsung S22 Ultra"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 320,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "samsung-galaxy-s23",
+   "category": "Smartphone",
+   "manufacturer": "Samsung",
+   "family": "Galaxy S",
+   "model": "Galaxy S23",
+   "generation": "23",
+   "aliases": [
+    "galaxy S23",
+    "samsung galaxy S23",
+    "samsung S23"
+   ],
+   "modelNumbers": [
+    "SM-S911B"
+   ],
+   "storageOptionsGb": [
+    128,
+    256
+   ],
+   "simulationAnchorPriceEur": 320,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "samsung-galaxy-s23-plus",
+   "category": "Smartphone",
+   "manufacturer": "Samsung",
+   "family": "Galaxy S",
+   "model": "Galaxy S23+",
+   "generation": "23",
+   "aliases": [
+    "galaxy S23+",
+    "samsung galaxy S23+",
+    "samsung S23+",
+    "galaxy S23 plus"
+   ],
+   "modelNumbers": [
+    "SM-S916B"
+   ],
+   "storageOptionsGb": [
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 380,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "samsung-galaxy-s23-ultra",
+   "category": "Smartphone",
+   "manufacturer": "Samsung",
+   "family": "Galaxy S",
+   "model": "Galaxy S23 Ultra",
+   "generation": "23",
+   "aliases": [
+    "galaxy S23 Ultra",
+    "samsung galaxy S23 Ultra",
+    "samsung S23 Ultra"
+   ],
+   "modelNumbers": [
+    "SM-S918B"
+   ],
+   "storageOptionsGb": [
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 480,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "samsung-galaxy-s24",
+   "category": "Smartphone",
+   "manufacturer": "Samsung",
+   "family": "Galaxy S",
+   "model": "Galaxy S24",
+   "generation": "24",
+   "aliases": [
+    "galaxy S24",
+    "samsung galaxy S24",
+    "samsung S24"
+   ],
+   "modelNumbers": [
+    "SM-S921B"
+   ],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 430,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "samsung-galaxy-s24-plus",
+   "category": "Smartphone",
+   "manufacturer": "Samsung",
+   "family": "Galaxy S",
+   "model": "Galaxy S24+",
+   "generation": "24",
+   "aliases": [
+    "galaxy S24+",
+    "samsung galaxy S24+",
+    "samsung S24+",
+    "galaxy S24 plus"
+   ],
+   "modelNumbers": [
+    "SM-S926B"
+   ],
+   "storageOptionsGb": [
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 500,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "samsung-galaxy-s24-ultra",
+   "category": "Smartphone",
+   "manufacturer": "Samsung",
+   "family": "Galaxy S",
+   "model": "Galaxy S24 Ultra",
+   "generation": "24",
+   "aliases": [
+    "galaxy S24 Ultra",
+    "samsung galaxy S24 Ultra",
+    "samsung S24 Ultra"
+   ],
+   "modelNumbers": [
+    "SM-S928B"
+   ],
+   "storageOptionsGb": [
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 680,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "google-pixel-7",
+   "category": "Smartphone",
+   "manufacturer": "Google",
+   "family": "Pixel",
+   "model": "Pixel 7",
+   "generation": "7",
+   "aliases": [
+    "google Pixel 7",
+    "Pixel 7"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256
+   ],
+   "simulationAnchorPriceEur": 200,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "google-pixel-7-pro",
+   "category": "Smartphone",
+   "manufacturer": "Google",
+   "family": "Pixel",
+   "model": "Pixel 7 Pro",
+   "generation": "7",
+   "aliases": [
+    "google Pixel 7 Pro",
+    "Pixel 7 Pro"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256
+   ],
+   "simulationAnchorPriceEur": 260,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "google-pixel-8",
+   "category": "Smartphone",
+   "manufacturer": "Google",
+   "family": "Pixel",
+   "model": "Pixel 8",
+   "generation": "8",
+   "aliases": [
+    "google Pixel 8",
+    "Pixel 8"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256
+   ],
+   "simulationAnchorPriceEur": 300,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "google-pixel-8-pro",
+   "category": "Smartphone",
+   "manufacturer": "Google",
+   "family": "Pixel",
+   "model": "Pixel 8 Pro",
+   "generation": "8",
+   "aliases": [
+    "google Pixel 8 Pro",
+    "Pixel 8 Pro"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 400,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "google-pixel-9",
+   "category": "Smartphone",
+   "manufacturer": "Google",
+   "family": "Pixel",
+   "model": "Pixel 9",
+   "generation": "9",
+   "aliases": [
+    "google Pixel 9",
+    "Pixel 9"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256
+   ],
+   "simulationAnchorPriceEur": 460,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "google-pixel-9-pro",
+   "category": "Smartphone",
+   "manufacturer": "Google",
+   "family": "Pixel",
+   "model": "Pixel 9 Pro",
+   "generation": "9",
+   "aliases": [
+    "google Pixel 9 Pro",
+    "Pixel 9 Pro"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 600,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "apple-ipad-9",
+   "category": "Tablet",
+   "manufacturer": "Apple",
+   "family": "iPad",
+   "model": "iPad 9",
+   "generation": null,
+   "aliases": [
+    "ipad 9",
+    "ipad 9 generation",
+    "ipad 9 gen",
+    "ipad 2021"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    64,
+    256
+   ],
+   "simulationAnchorPriceEur": 180,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-ipad-10",
+   "category": "Tablet",
+   "manufacturer": "Apple",
+   "family": "iPad",
+   "model": "iPad 10",
+   "generation": null,
+   "aliases": [
+    "ipad 10",
+    "ipad 10 generation",
+    "ipad 10 gen",
+    "ipad 2022"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    64,
+    256
+   ],
+   "simulationAnchorPriceEur": 280,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-ipad-air-5",
+   "category": "Tablet",
+   "manufacturer": "Apple",
+   "family": "iPad",
+   "model": "iPad Air 5",
+   "generation": null,
+   "aliases": [
+    "ipad air 5",
+    "ipad air 5 generation",
+    "ipad air m1"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    64,
+    256
+   ],
+   "simulationAnchorPriceEur": 380,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-ipad-pro-11-m2",
+   "category": "Tablet",
+   "manufacturer": "Apple",
+   "family": "iPad",
+   "model": "iPad Pro 11 M2",
+   "generation": null,
+   "aliases": [
+    "ipad pro 11 m2",
+    "ipad pro 11 zoll m2",
+    "ipad pro 11 4 generation"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 620,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-ipad-mini-6",
+   "category": "Tablet",
+   "manufacturer": "Apple",
+   "family": "iPad",
+   "model": "iPad mini 6",
+   "generation": null,
+   "aliases": [
+    "ipad mini 6",
+    "ipad mini 6 generation"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    64,
+    256
+   ],
+   "simulationAnchorPriceEur": 330,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "samsung-galaxy-tab-s9",
+   "category": "Tablet",
+   "manufacturer": "Samsung",
+   "family": "Galaxy Tab",
+   "model": "Galaxy Tab S9",
+   "generation": null,
+   "aliases": [
+    "galaxy tab s9",
+    "samsung tab s9"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    128,
+    256
+   ],
+   "simulationAnchorPriceEur": 480,
+   "simulationStorageStepFactor": 1.08
+  },
+  {
+   "id": "nvidia-geforce-rtx-3060",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 3060",
+   "generation": "30",
+   "aliases": [
+    "geforce RTX 3060",
+    "nvidia RTX 3060",
+    "RTX 3060"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    8,
+    12
+   ],
+   "simulationAnchorPriceEur": 200,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "nvidia-geforce-rtx-3060-ti",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 3060 Ti",
+   "generation": "30",
+   "aliases": [
+    "geforce RTX 3060 Ti",
+    "nvidia RTX 3060 Ti",
+    "RTX 3060 Ti"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    8
+   ],
+   "simulationAnchorPriceEur": 230,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "nvidia-geforce-rtx-3070",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 3070",
+   "generation": "30",
+   "aliases": [
+    "geforce RTX 3070",
+    "nvidia RTX 3070",
+    "RTX 3070"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    8
+   ],
+   "simulationAnchorPriceEur": 260,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "nvidia-geforce-rtx-3070-ti",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 3070 Ti",
+   "generation": "30",
+   "aliases": [
+    "geforce RTX 3070 Ti",
+    "nvidia RTX 3070 Ti",
+    "RTX 3070 Ti"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    8
+   ],
+   "simulationAnchorPriceEur": 290,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "nvidia-geforce-rtx-3080",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 3080",
+   "generation": "30",
+   "aliases": [
+    "geforce RTX 3080",
+    "nvidia RTX 3080",
+    "RTX 3080"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    10,
+    12
+   ],
+   "simulationAnchorPriceEur": 380,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "nvidia-geforce-rtx-3090",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 3090",
+   "generation": "30",
+   "aliases": [
+    "geforce RTX 3090",
+    "nvidia RTX 3090",
+    "RTX 3090"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    24
+   ],
+   "simulationAnchorPriceEur": 650,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "nvidia-geforce-rtx-4060",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 4060",
+   "generation": "40",
+   "aliases": [
+    "geforce RTX 4060",
+    "nvidia RTX 4060",
+    "RTX 4060"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    8
+   ],
+   "simulationAnchorPriceEur": 240,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "nvidia-geforce-rtx-4060-ti",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 4060 Ti",
+   "generation": "40",
+   "aliases": [
+    "geforce RTX 4060 Ti",
+    "nvidia RTX 4060 Ti",
+    "RTX 4060 Ti"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    8,
+    16
+   ],
+   "simulationAnchorPriceEur": 310,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "nvidia-geforce-rtx-4070",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 4070",
+   "generation": "40",
+   "aliases": [
+    "geforce RTX 4070",
+    "nvidia RTX 4070",
+    "RTX 4070"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    12
+   ],
+   "simulationAnchorPriceEur": 430,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "nvidia-geforce-rtx-4070-super",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 4070 Super",
+   "generation": "40",
+   "aliases": [
+    "geforce RTX 4070 Super",
+    "nvidia RTX 4070 Super",
+    "RTX 4070 Super"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    12
+   ],
+   "simulationAnchorPriceEur": 500,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "nvidia-geforce-rtx-4070-ti",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 4070 Ti",
+   "generation": "40",
+   "aliases": [
+    "geforce RTX 4070 Ti",
+    "nvidia RTX 4070 Ti",
+    "RTX 4070 Ti"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    12
+   ],
+   "simulationAnchorPriceEur": 560,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "nvidia-geforce-rtx-4080",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 4080",
+   "generation": "40",
+   "aliases": [
+    "geforce RTX 4080",
+    "nvidia RTX 4080",
+    "RTX 4080"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    16
+   ],
+   "simulationAnchorPriceEur": 800,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "nvidia-geforce-rtx-4090",
+   "category": "GraphicsCard",
+   "manufacturer": "NVIDIA",
+   "family": "GeForce",
+   "model": "GeForce RTX 4090",
+   "generation": "40",
+   "aliases": [
+    "geforce RTX 4090",
+    "nvidia RTX 4090",
+    "RTX 4090"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    24
+   ],
+   "simulationAnchorPriceEur": 1500,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "amd-radeon-rx-6700-xt",
+   "category": "GraphicsCard",
+   "manufacturer": "AMD",
+   "family": "Radeon",
+   "model": "Radeon RX 6700 XT",
+   "generation": null,
+   "aliases": [
+    "radeon RX 6700 XT",
+    "amd RX 6700 XT",
+    "RX 6700 XT"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    12
+   ],
+   "simulationAnchorPriceEur": 230,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "amd-radeon-rx-6800",
+   "category": "GraphicsCard",
+   "manufacturer": "AMD",
+   "family": "Radeon",
+   "model": "Radeon RX 6800",
+   "generation": null,
+   "aliases": [
+    "radeon RX 6800",
+    "amd RX 6800",
+    "RX 6800"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    16
+   ],
+   "simulationAnchorPriceEur": 300,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "amd-radeon-rx-6800-xt",
+   "category": "GraphicsCard",
+   "manufacturer": "AMD",
+   "family": "Radeon",
+   "model": "Radeon RX 6800 XT",
+   "generation": null,
+   "aliases": [
+    "radeon RX 6800 XT",
+    "amd RX 6800 XT",
+    "RX 6800 XT"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    16
+   ],
+   "simulationAnchorPriceEur": 340,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "amd-radeon-rx-7800-xt",
+   "category": "GraphicsCard",
+   "manufacturer": "AMD",
+   "family": "Radeon",
+   "model": "Radeon RX 7800 XT",
+   "generation": null,
+   "aliases": [
+    "radeon RX 7800 XT",
+    "amd RX 7800 XT",
+    "RX 7800 XT"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    16
+   ],
+   "simulationAnchorPriceEur": 420,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "amd-radeon-rx-7900-xtx",
+   "category": "GraphicsCard",
+   "manufacturer": "AMD",
+   "family": "Radeon",
+   "model": "Radeon RX 7900 XTX",
+   "generation": null,
+   "aliases": [
+    "radeon RX 7900 XTX",
+    "amd RX 7900 XTX",
+    "RX 7900 XTX"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    24
+   ],
+   "simulationAnchorPriceEur": 750,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "amd-ryzen-5-5600x",
+   "category": "Processor",
+   "manufacturer": "AMD",
+   "family": "Ryzen",
+   "model": "Ryzen 5 5600X",
+   "generation": null,
+   "aliases": [
+    "Ryzen 5 5600X",
+    "AMD Ryzen 5 5600X",
+    "Ryzen 5 5600X"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 90,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "amd-ryzen-7-5800x3d",
+   "category": "Processor",
+   "manufacturer": "AMD",
+   "family": "Ryzen",
+   "model": "Ryzen 7 5800X3D",
+   "generation": null,
+   "aliases": [
+    "Ryzen 7 5800X3D",
+    "AMD Ryzen 7 5800X3D",
+    "Ryzen 7 5800X3D"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 220,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "amd-ryzen-7-7800x3d",
+   "category": "Processor",
+   "manufacturer": "AMD",
+   "family": "Ryzen",
+   "model": "Ryzen 7 7800X3D",
+   "generation": null,
+   "aliases": [
+    "Ryzen 7 7800X3D",
+    "AMD Ryzen 7 7800X3D",
+    "Ryzen 7 7800X3D"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 300,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "amd-ryzen-5-7600x",
+   "category": "Processor",
+   "manufacturer": "AMD",
+   "family": "Ryzen",
+   "model": "Ryzen 5 7600X",
+   "generation": null,
+   "aliases": [
+    "Ryzen 5 7600X",
+    "AMD Ryzen 5 7600X",
+    "Ryzen 5 7600X"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 150,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "amd-ryzen-9-7950x",
+   "category": "Processor",
+   "manufacturer": "AMD",
+   "family": "Ryzen",
+   "model": "Ryzen 9 7950X",
+   "generation": null,
+   "aliases": [
+    "Ryzen 9 7950X",
+    "AMD Ryzen 9 7950X",
+    "Ryzen 9 7950X"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 380,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "intel-core-i5-12400f",
+   "category": "Processor",
+   "manufacturer": "Intel",
+   "family": "Core",
+   "model": "Core i5-12400F",
+   "generation": null,
+   "aliases": [
+    "Core i5-12400F",
+    "Intel Core i5-12400F",
+    "i5-12400F"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 90,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "intel-core-i5-13600k",
+   "category": "Processor",
+   "manufacturer": "Intel",
+   "family": "Core",
+   "model": "Core i5-13600K",
+   "generation": null,
+   "aliases": [
+    "Core i5-13600K",
+    "Intel Core i5-13600K",
+    "i5-13600K"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 200,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "intel-core-i7-13700k",
+   "category": "Processor",
+   "manufacturer": "Intel",
+   "family": "Core",
+   "model": "Core i7-13700K",
+   "generation": null,
+   "aliases": [
+    "Core i7-13700K",
+    "Intel Core i7-13700K",
+    "i7-13700K"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 280,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "intel-core-i9-13900k",
+   "category": "Processor",
+   "manufacturer": "Intel",
+   "family": "Core",
+   "model": "Core i9-13900K",
+   "generation": null,
+   "aliases": [
+    "Core i9-13900K",
+    "Intel Core i9-13900K",
+    "i9-13900K"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 380,
+   "simulationStorageStepFactor": 1.0
+  },
+  {
+   "id": "sony-playstation-5-disc",
+   "category": "GameConsole",
+   "manufacturer": "Sony",
+   "family": "PlayStation",
+   "model": "PlayStation 5 (Disc)",
+   "generation": "5",
+   "aliases": [
+    "playstation 5",
+    "ps5",
+    "ps 5",
+    "playstation 5 disc",
+    "ps5 disc",
+    "ps5 disc edition"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 380,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "sony-playstation-5-digital",
+   "category": "GameConsole",
+   "manufacturer": "Sony",
+   "family": "PlayStation",
+   "model": "PlayStation 5 Digital Edition",
+   "generation": "5",
+   "aliases": [
+    "ps5 digital",
+    "ps5 digital edition",
+    "playstation 5 digital",
+    "playstation 5 digital edition"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 320,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "sony-playstation-5-slim",
+   "category": "GameConsole",
+   "manufacturer": "Sony",
+   "family": "PlayStation",
+   "model": "PlayStation 5 Slim",
+   "generation": "5",
+   "aliases": [
+    "ps5 slim",
+    "playstation 5 slim"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 400,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "sony-playstation-5-pro",
+   "category": "GameConsole",
+   "manufacturer": "Sony",
+   "family": "PlayStation",
+   "model": "PlayStation 5 Pro",
+   "generation": "5",
+   "aliases": [
+    "ps5 pro",
+    "playstation 5 pro"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 620,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "sony-playstation-4-pro",
+   "category": "GameConsole",
+   "manufacturer": "Sony",
+   "family": "PlayStation",
+   "model": "PlayStation 4 Pro",
+   "generation": "4",
+   "aliases": [
+    "ps4 pro",
+    "playstation 4 pro"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 170,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "sony-playstation-4",
+   "category": "GameConsole",
+   "manufacturer": "Sony",
+   "family": "PlayStation",
+   "model": "PlayStation 4",
+   "generation": "4",
+   "aliases": [
+    "ps4",
+    "playstation 4",
+    "ps4 slim",
+    "playstation 4 slim"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 120,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "nintendo-switch-oled",
+   "category": "GameConsole",
+   "manufacturer": "Nintendo",
+   "family": "Switch",
+   "model": "Nintendo Switch OLED",
+   "generation": null,
+   "aliases": [
+    "switch oled",
+    "nintendo switch oled",
+    "switch oled modell"
+   ],
+   "modelNumbers": [
+    "HEG-001"
+   ],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 230,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "nintendo-switch",
+   "category": "GameConsole",
+   "manufacturer": "Nintendo",
+   "family": "Switch",
+   "model": "Nintendo Switch",
+   "generation": null,
+   "aliases": [
+    "nintendo switch",
+    "switch konsole"
+   ],
+   "modelNumbers": [
+    "HAC-001"
+   ],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 160,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "nintendo-switch-lite",
+   "category": "GameConsole",
+   "manufacturer": "Nintendo",
+   "family": "Switch",
+   "model": "Nintendo Switch Lite",
+   "generation": null,
+   "aliases": [
+    "switch lite",
+    "nintendo switch lite"
+   ],
+   "modelNumbers": [
+    "HDH-001"
+   ],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 110,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "nintendo-switch-2",
+   "category": "GameConsole",
+   "manufacturer": "Nintendo",
+   "family": "Switch",
+   "model": "Nintendo Switch 2",
+   "generation": "2",
+   "aliases": [
+    "switch 2",
+    "nintendo switch 2"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 400,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "microsoft-xbox-series-x",
+   "category": "GameConsole",
+   "manufacturer": "Microsoft",
+   "family": "Xbox",
+   "model": "Xbox Series X",
+   "generation": null,
+   "aliases": [
+    "xbox series x"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 330,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "microsoft-xbox-series-s",
+   "category": "GameConsole",
+   "manufacturer": "Microsoft",
+   "family": "Xbox",
+   "model": "Xbox Series S",
+   "generation": null,
+   "aliases": [
+    "xbox series s"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 190,
+   "simulationStorageStepFactor": 1.15
+  },
+  {
+   "id": "valve-steam-deck-oled",
+   "category": "GameConsole",
+   "manufacturer": "Valve",
+   "family": "Steam Deck",
+   "model": "Steam Deck OLED",
+   "generation": null,
+   "aliases": [
+    "steam deck oled"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 430,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "valve-steam-deck-lcd",
+   "category": "GameConsole",
+   "manufacturer": "Valve",
+   "family": "Steam Deck",
+   "model": "Steam Deck LCD",
+   "generation": null,
+   "aliases": [
+    "steam deck",
+    "steam deck lcd"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    64,
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 280,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "apple-watch-series-8",
+   "category": "Smartwatch",
+   "manufacturer": "Apple",
+   "family": "Apple Watch",
+   "model": "Apple Watch Series 8",
+   "generation": null,
+   "aliases": [
+    "Apple Watch Series 8",
+    "Watch Series 8",
+    "Apple Watch 8"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 190,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "apple-watch-series-9",
+   "category": "Smartwatch",
+   "manufacturer": "Apple",
+   "family": "Apple Watch",
+   "model": "Apple Watch Series 9",
+   "generation": null,
+   "aliases": [
+    "Apple Watch Series 9",
+    "Watch Series 9",
+    "Apple Watch 9"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 240,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "apple-watch-series-10",
+   "category": "Smartwatch",
+   "manufacturer": "Apple",
+   "family": "Apple Watch",
+   "model": "Apple Watch Series 10",
+   "generation": null,
+   "aliases": [
+    "Apple Watch Series 10",
+    "Watch Series 10",
+    "Apple Watch 10"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 290,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "apple-watch-ultra",
+   "category": "Smartwatch",
+   "manufacturer": "Apple",
+   "family": "Apple Watch",
+   "model": "Apple Watch Ultra",
+   "generation": null,
+   "aliases": [
+    "Apple Watch Ultra",
+    "Watch Ultra",
+    "Apple Watch Ultra"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 380,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "apple-watch-ultra-2",
+   "category": "Smartwatch",
+   "manufacturer": "Apple",
+   "family": "Apple Watch",
+   "model": "Apple Watch Ultra 2",
+   "generation": null,
+   "aliases": [
+    "Apple Watch Ultra 2",
+    "Watch Ultra 2",
+    "Apple Watch Ultra 2"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 500,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "apple-watch-se-2",
+   "category": "Smartwatch",
+   "manufacturer": "Apple",
+   "family": "Apple Watch",
+   "model": "Apple Watch SE 2",
+   "generation": null,
+   "aliases": [
+    "Apple Watch SE 2",
+    "Watch SE 2",
+    "Apple Watch SE 2"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 140,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "samsung-galaxy-watch-6",
+   "category": "Smartwatch",
+   "manufacturer": "Samsung",
+   "family": "Galaxy Watch",
+   "model": "Galaxy Watch 6",
+   "generation": "6",
+   "aliases": [
+    "galaxy watch 6",
+    "galaxy watch6"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 130,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "apple-airpods-pro-2",
+   "category": "Headphones",
+   "manufacturer": "Apple",
+   "family": "AirPods",
+   "model": "AirPods Pro 2",
+   "generation": null,
+   "aliases": [
+    "airpods pro 2",
+    "airpods pro 2 generation",
+    "airpods pro 2 gen"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 140,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "apple-airpods-pro",
+   "category": "Headphones",
+   "manufacturer": "Apple",
+   "family": "AirPods",
+   "model": "AirPods Pro (1. Gen)",
+   "generation": null,
+   "aliases": [
+    "airpods pro",
+    "airpods pro 1",
+    "airpods pro 1 generation"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 70,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "apple-airpods-max",
+   "category": "Headphones",
+   "manufacturer": "Apple",
+   "family": "AirPods",
+   "model": "AirPods Max",
+   "generation": null,
+   "aliases": [
+    "airpods max"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 300,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "sony-wh-1000xm4",
+   "category": "Headphones",
+   "manufacturer": "Sony",
+   "family": "WH-1000X",
+   "model": "Sony WH-1000XM4",
+   "generation": null,
+   "aliases": [
+    "wh 1000xm4",
+    "wh1000xm4",
+    "sony xm4"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 130,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "sony-wh-1000xm5",
+   "category": "Headphones",
+   "manufacturer": "Sony",
+   "family": "WH-1000X",
+   "model": "Sony WH-1000XM5",
+   "generation": null,
+   "aliases": [
+    "wh 1000xm5",
+    "wh1000xm5",
+    "sony xm5"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 210,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "bose-quietcomfort-45",
+   "category": "Headphones",
+   "manufacturer": "Bose",
+   "family": "QuietComfort",
+   "model": "Bose QuietComfort 45",
+   "generation": null,
+   "aliases": [
+    "quietcomfort 45",
+    "qc45",
+    "qc 45"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 120,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "bose-quietcomfort-ultra",
+   "category": "Headphones",
+   "manufacturer": "Bose",
+   "family": "QuietComfort",
+   "model": "Bose QuietComfort Ultra Headphones",
+   "generation": null,
+   "aliases": [
+    "quietcomfort ultra",
+    "qc ultra"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 240,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "apple-macbook-air-m1",
+   "category": "Laptop",
+   "manufacturer": "Apple",
+   "family": "MacBook",
+   "model": "MacBook Air M1",
+   "generation": null,
+   "aliases": [
+    "macbook air m1",
+    "macbook air 2020 m1"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    256,
+    512
+   ],
+   "simulationAnchorPriceEur": 450,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-macbook-air-m2",
+   "category": "Laptop",
+   "manufacturer": "Apple",
+   "family": "MacBook",
+   "model": "MacBook Air M2",
+   "generation": null,
+   "aliases": [
+    "macbook air m2",
+    "macbook air 13 m2"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 700,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-macbook-air-m3",
+   "category": "Laptop",
+   "manufacturer": "Apple",
+   "family": "MacBook",
+   "model": "MacBook Air M3",
+   "generation": null,
+   "aliases": [
+    "macbook air m3"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    256,
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 850,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-macbook-pro-14-m1-pro",
+   "category": "Laptop",
+   "manufacturer": "Apple",
+   "family": "MacBook",
+   "model": "MacBook Pro 14 M1 Pro",
+   "generation": null,
+   "aliases": [
+    "macbook pro 14 m1 pro",
+    "macbook pro 14 zoll m1 pro"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 1050,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "apple-macbook-pro-14-m3",
+   "category": "Laptop",
+   "manufacturer": "Apple",
+   "family": "MacBook",
+   "model": "MacBook Pro 14 M3",
+   "generation": null,
+   "aliases": [
+    "macbook pro 14 m3"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [
+    512,
+    1024
+   ],
+   "simulationAnchorPriceEur": 1250,
+   "simulationStorageStepFactor": 1.12
+  },
+  {
+   "id": "lg-27gp850",
+   "category": "Monitor",
+   "manufacturer": "LG",
+   "family": "Monitor",
+   "model": "LG UltraGear 27GP850",
+   "generation": null,
+   "aliases": [
+    "27gp850",
+    "27gp850 b",
+    "ultragear 27gp850"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 220,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "dell-s2721dgf",
+   "category": "Monitor",
+   "manufacturer": "Dell",
+   "family": "Monitor",
+   "model": "Dell S2721DGF",
+   "generation": null,
+   "aliases": [
+    "s2721dgf"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 200,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "samsung-odyssey-g7-27",
+   "category": "Monitor",
+   "manufacturer": "Samsung",
+   "family": "Monitor",
+   "model": "Samsung Odyssey G7 27\"",
+   "generation": null,
+   "aliases": [
+    "odyssey g7 27",
+    "odyssey g7"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 280,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "dell-u2723qe",
+   "category": "Monitor",
+   "manufacturer": "Dell",
+   "family": "Monitor",
+   "model": "Dell UltraSharp U2723QE",
+   "generation": null,
+   "aliases": [
+    "u2723qe",
+    "ultrasharp u2723qe"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 380,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "roborock-s7",
+   "category": "RobotVacuum",
+   "manufacturer": "Roborock",
+   "family": "Saugroboter",
+   "model": "Roborock S7",
+   "generation": null,
+   "aliases": [
+    "roborock s7"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 200,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "roborock-s7-maxv",
+   "category": "RobotVacuum",
+   "manufacturer": "Roborock",
+   "family": "Saugroboter",
+   "model": "Roborock S7 MaxV",
+   "generation": null,
+   "aliases": [
+    "roborock s7 maxv",
+    "s7 maxv"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 320,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "roborock-s8",
+   "category": "RobotVacuum",
+   "manufacturer": "Roborock",
+   "family": "Saugroboter",
+   "model": "Roborock S8",
+   "generation": null,
+   "aliases": [
+    "roborock s8"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 300,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "roborock-s8-pro-ultra",
+   "category": "RobotVacuum",
+   "manufacturer": "Roborock",
+   "family": "Saugroboter",
+   "model": "Roborock S8 Pro Ultra",
+   "generation": null,
+   "aliases": [
+    "roborock s8 pro ultra",
+    "s8 pro ultra"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 650,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "irobot-roomba-j7",
+   "category": "RobotVacuum",
+   "manufacturer": "iRobot",
+   "family": "Saugroboter",
+   "model": "iRobot Roomba j7",
+   "generation": null,
+   "aliases": [
+    "roomba j7"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 200,
+   "simulationStorageStepFactor": 1.1
+  },
+  {
+   "id": "dreame-l10s-ultra",
+   "category": "RobotVacuum",
+   "manufacturer": "Dreame",
+   "family": "Saugroboter",
+   "model": "Dreame L10s Ultra",
+   "generation": null,
+   "aliases": [
+    "dreame l10s ultra",
+    "l10s ultra"
+   ],
+   "modelNumbers": [],
+   "storageOptionsGb": [],
+   "simulationAnchorPriceEur": 380,
+   "simulationStorageStepFactor": 1.1
+  }
+ ]
+}
