@@ -96,6 +96,10 @@ public sealed class OllamaProductExtractionProvider : IProductExtractionAiProvid
 
             return ProductExtractionPrompt.Parse(StripCodeFence(content));
         }
+        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Ollama did not answer within {_options.RequestTimeout.TotalSeconds:0} s.", exception);
+        }
         finally
         {
             _gate.Release();

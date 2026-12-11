@@ -87,6 +87,27 @@ public sealed class OllamaProductExtractionProviderTests
     }
 
     [Fact]
+    public async Task Reports_own_timeout_as_timeout_not_as_cancellation()
+    {
+        var provider = CreateProvider(new HangingHandler(), new OllamaOptions
+        {
+            BaseUrl = new Uri("http://ollama.test:11434/"),
+            RequestTimeout = TimeSpan.FromMilliseconds(50),
+        });
+
+        await Assert.ThrowsAsync<TimeoutException>(() => provider.ExtractAsync(Listing, Catalog, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Passes_on_cancellation_by_the_caller()
+    {
+        var provider = CreateProvider(new HangingHandler(), new OllamaOptions { BaseUrl = new Uri("http://ollama.test:11434/") });
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.ExtractAsync(Listing, Catalog, cancellation.Token));
+    }
+
+    [Fact]
     public async Task Is_disabled_without_base_url()
     {
         var handler = new RecordingHandler(ChatResponse(Answer));
@@ -155,6 +176,15 @@ public sealed class OllamaProductExtractionProviderTests
     private sealed class SingleClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class HangingHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            throw new InvalidOperationException("unreachable");
+        }
     }
 
     private sealed class RecordingHandler(HttpResponseMessage response) : HttpMessageHandler

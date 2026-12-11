@@ -396,7 +396,9 @@ public sealed class ProductIdentificationService : IProductIdentificationService
                 Notes = [$"Produkt per KI ({_aiProvider.Name}) erkannt und gegen den Katalog validiert."],
             };
         }
-        catch (Exception exception) when (exception is not OperationCanceledException)
+        // A provider timeout (also an OperationCanceledException) falls back to rule-based results like any other
+        // failure; only a cancellation by the caller is passed on.
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning(exception, "AI extraction failed with provider {Provider}", _aiProvider.Name);
             return null;

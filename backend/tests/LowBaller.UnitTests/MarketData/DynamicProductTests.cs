@@ -143,6 +143,27 @@ public sealed class DynamicProductTests
     }
 
     [Fact]
+    public async Task Ai_timeout_falls_back_instead_of_failing_the_analysis()
+    {
+        var ai = new ThrowingAi(new OperationCanceledException("provider timeout"));
+        var service = new ProductIdentificationService(TestData.Catalog, Options.Create(new IdentificationOptions()), NullLogger<ProductIdentificationService>.Instance, ai);
+
+        var result = await service.IdentifyAsync(TestData.Listing("Akkusauger wie neu"), CancellationToken.None);
+
+        Assert.NotEqual(IdentificationMethod.Llm, result.Method);
+    }
+
+    [Fact]
+    public async Task Caller_cancellation_is_passed_on_during_ai_extraction()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var ai = new ThrowingAi(new OperationCanceledException(), cancellation);
+        var service = new ProductIdentificationService(TestData.Catalog, Options.Create(new IdentificationOptions()), NullLogger<ProductIdentificationService>.Instance, ai);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.IdentifyAsync(TestData.Listing("Akkusauger wie neu"), cancellation.Token));
+    }
+
+    [Fact]
     public async Task Ai_results_are_cached_per_listing_text()
     {
         var ai = new FakeAi(new AiExtractionResult { Manufacturer = "Dyson", Model = "V11", Confidence = 0.9 });
@@ -300,6 +321,23 @@ public sealed class DynamicProductTests
             new PriceRatingClassifier(Options.Create(new PriceRatingOptions())),
             new NegotiationService(),
             time);
+    }
+
+    private sealed class ThrowingAi(Exception exception, CancellationTokenSource? cancelBeforeThrow = null) : IProductExtractionAiProvider
+    {
+        public string Name => "Throwing";
+
+        public bool IsEnabled => true;
+
+        public async Task<AiExtractionResult?> ExtractAsync(UntrustedListingText listing, IReadOnlyList<CatalogProduct> candidates, CancellationToken cancellationToken)
+        {
+            if (cancelBeforeThrow is not null)
+            {
+                await cancelBeforeThrow.CancelAsync();
+            }
+
+            throw exception;
+        }
     }
 
     private sealed class FakeAi(AiExtractionResult result) : IProductExtractionAiProvider
