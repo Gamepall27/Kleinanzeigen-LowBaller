@@ -1,4 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
 using LowBaller.Application.Abstractions;
+using LowBaller.Application.Caching;
 using LowBaller.Domain.Listings;
 using LowBaller.Domain.Products;
 using Microsoft.Extensions.Logging;
@@ -14,6 +17,8 @@ public interface IProductIdentificationService
 /// <summary>
 /// Hybrid product identification: normalisation, catalog alias matching (exact and fuzzy),
 /// model-number detection, structured attributes and – only if needed – an optional AI extractor.
+/// Listings outside the catalog are either described by the AI extractor (dynamic product) or returned unidentified
+/// together with a search phrase derived from the title, which text-based market data providers can use.
 /// </summary>
 public sealed class ProductIdentificationService : IProductIdentificationService
 {
@@ -26,6 +31,7 @@ public sealed class ProductIdentificationService : IProductIdentificationService
 
     private readonly IProductCatalog _catalog;
     private readonly IProductExtractionAiProvider? _aiProvider;
+    private readonly ICacheService? _cache;
     private readonly IdentificationOptions _options;
     private readonly ILogger<ProductIdentificationService> _logger;
     private readonly IReadOnlyList<(CatalogProduct Product, string[] Tokens)> _aliases;
@@ -35,12 +41,14 @@ public sealed class ProductIdentificationService : IProductIdentificationService
         IProductCatalog catalog,
         IOptions<IdentificationOptions> options,
         ILogger<ProductIdentificationService> logger,
-        IProductExtractionAiProvider? aiProvider = null)
+        IProductExtractionAiProvider? aiProvider = null,
+        ICacheService? cache = null)
     {
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(options);
         _catalog = catalog;
         _aiProvider = aiProvider;
+        _cache = cache;
         _options = options.Value;
         _logger = logger;
 
@@ -70,6 +78,7 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             .Concat(TextNormalizer.TokenizeWithBoundaries(listing.Description))
             .ToArray();
         var notes = new List<string>();
+        var features = DetectFeatures(listing, titleTokens, descriptionTokens, featureTokens);
 
         var titleMatches = FindMatches(titleTokens);
         var best = SelectBest(titleMatches);
@@ -128,14 +137,19 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             var aiResult = await TryAiExtractionAsync(listing, cancellationToken).ConfigureAwait(false);
             if (aiResult is not null)
             {
-                return aiResult;
+                return ApplyFeatures(aiResult, features, listing);
             }
 
             notes.Add("Kein Produkt aus dem unterstützten Katalog erkannt.");
-            return ProductIdentification.Unidentified(notes) with
+            var manufacturer = GetAttribute(listing, "Marke");
+            var unidentified = ProductIdentification.Unidentified(notes) with
             {
                 IsAccessoryOnly = ListingFeatureExtractor.IsAccessoryOnly(titleTokens, 0),
+                Manufacturer = manufacturer,
+                StorageGb = ListingFeatureExtractor.DetectStorageValues(titleTokens).Cast<int?>().FirstOrDefault(),
+                SearchQuery = SearchQueryBuilder.FromTitle(listing.Title, manufacturer, _options.MaxSearchQueryWords),
             };
+            return ApplyFeatures(unidentified, features, listing);
         }
 
         if (best.Score < 1)
@@ -174,19 +188,7 @@ public sealed class ProductIdentificationService : IProductIdentificationService
 
         var storage = ResolveStorage(product, titleTokens, descriptionTokens, GetAttribute(listing, "Speicher"), notes, ref confidence);
 
-        var defects = ListingFeatureExtractor.DetectDefects(featureTokens);
-        var conditionAttribute = listing.Condition ?? GetAttribute(listing, "Zustand");
-        var condition = ListingFeatureExtractor.DetectCondition(conditionAttribute, featureTokens, defects.Count > 0);
-        if (condition == ItemCondition.Defective && defects.Count == 0)
-        {
-            defects = ["Als defekt angegeben"];
-        }
-
-        var colorFromTitle = ListingFeatureExtractor.DetectColor(titleTokens);
-        var color = colorFromTitle ?? ListingFeatureExtractor.DetectColor(TextNormalizer.Tokenize(GetAttribute(listing, "Farbe")))
-            ?? ListingFeatureExtractor.DetectColor(descriptionTokens);
-
-        var ruleBased = new ProductIdentification
+        var ruleBased = ApplyFeatures(new ProductIdentification
         {
             IsIdentified = true,
             CatalogId = product.Id,
@@ -197,22 +199,13 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             ModelNumber = modelNumber,
             Generation = product.Generation,
             StorageGb = storage,
-            Color = color,
-            BatteryHealthPercent = SupportsBattery(product.Category)
-                ? ListingFeatureExtractor.DetectBatteryHealth($"{listing.Title}\n{listing.Description}")
-                : null,
-            Condition = condition,
-            OriginalPackaging = ListingFeatureExtractor.DetectOriginalPackaging(featureTokens),
-            HasWarranty = ListingFeatureExtractor.DetectWarranty(featureTokens),
-            HasInvoice = ListingFeatureExtractor.DetectInvoice(featureTokens),
-            Accessories = ListingFeatureExtractor.DetectAccessories(featureTokens),
-            Defects = defects,
             IsAccessoryOnly = ListingFeatureExtractor.IsAccessoryOnly(titleTokens, best.End),
             HasMultipleProducts = hasMultipleProducts,
             Confidence = Math.Round(Math.Clamp(confidence, 0, 1), 3),
             Method = method,
             Notes = notes,
-        };
+            SearchQuery = ComposeSearchQuery(product.Manufacturer, product.Model),
+        }, features, listing);
 
         if (ruleBased.Confidence >= _options.AiFallbackThreshold)
         {
@@ -221,16 +214,60 @@ public sealed class ProductIdentificationService : IProductIdentificationService
 
         var aiIdentification = await TryAiExtractionAsync(listing, cancellationToken).ConfigureAwait(false);
         return aiIdentification is not null && aiIdentification.Confidence > ruleBased.Confidence
-            ? aiIdentification with
-            {
-                Defects = ruleBased.Defects,
-                Accessories = ruleBased.Accessories,
-                OriginalPackaging = ruleBased.OriginalPackaging,
-                BatteryHealthPercent = ruleBased.BatteryHealthPercent,
-                IsAccessoryOnly = ruleBased.IsAccessoryOnly,
-            }
+            ? ApplyFeatures(aiIdentification, features, listing) with { IsAccessoryOnly = ruleBased.IsAccessoryOnly || aiIdentification.IsAccessoryOnly }
             : ruleBased;
     }
+
+    /// <summary>"Apple" + "iPhone 15 Pro" → "Apple iPhone 15 Pro"; avoids "Apple Apple ...".</summary>
+    public static string ComposeSearchQuery(string? manufacturer, string? model)
+    {
+        var trimmedModel = model?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(manufacturer)
+            || TextNormalizer.Normalize(trimmedModel).StartsWith(TextNormalizer.Normalize(manufacturer), StringComparison.Ordinal))
+        {
+            return trimmedModel;
+        }
+
+        return $"{manufacturer.Trim()} {trimmedModel}".Trim();
+    }
+
+    private static ListingFeatures DetectFeatures(ListingSnapshot listing, string[] titleTokens, string[] descriptionTokens, string[] featureTokens)
+    {
+        var defects = ListingFeatureExtractor.DetectDefects(featureTokens);
+        var conditionAttribute = listing.Condition ?? GetAttribute(listing, "Zustand");
+        var condition = ListingFeatureExtractor.DetectCondition(conditionAttribute, featureTokens, defects.Count > 0);
+        if (condition == ItemCondition.Defective && defects.Count == 0)
+        {
+            defects = ["Als defekt angegeben"];
+        }
+
+        var color = ListingFeatureExtractor.DetectColor(titleTokens)
+            ?? ListingFeatureExtractor.DetectColor(TextNormalizer.Tokenize(GetAttribute(listing, "Farbe")))
+            ?? ListingFeatureExtractor.DetectColor(descriptionTokens);
+
+        return new ListingFeatures(
+            defects,
+            condition,
+            color,
+            ListingFeatureExtractor.DetectOriginalPackaging(featureTokens),
+            ListingFeatureExtractor.DetectWarranty(featureTokens),
+            ListingFeatureExtractor.DetectInvoice(featureTokens),
+            ListingFeatureExtractor.DetectAccessories(featureTokens));
+    }
+
+    /// <summary>Adds the listing-level features (condition, defects, extras) that do not depend on the product match.</summary>
+    private static ProductIdentification ApplyFeatures(ProductIdentification product, ListingFeatures features, ListingSnapshot listing) => product with
+    {
+        Color = product.Color ?? features.Color,
+        BatteryHealthPercent = product.BatteryHealthPercent
+            ?? (SupportsBattery(product.Category) ? ListingFeatureExtractor.DetectBatteryHealth($"{listing.Title}\n{listing.Description}") : null),
+        Condition = features.Condition != ItemCondition.Unknown ? features.Condition : product.Condition,
+        OriginalPackaging = features.OriginalPackaging,
+        HasWarranty = features.HasWarranty,
+        HasInvoice = features.HasInvoice,
+        Accessories = features.Accessories,
+        Defects = features.Defects,
+    };
 
     private static bool IsVariantModifier(CatalogProduct product, string token) =>
         VariantModifiers.Contains(token) || (product.Category == ProductCategory.GraphicsCard && GraphicsCardModifiers.Contains(token));
@@ -327,14 +364,17 @@ public sealed class ProductIdentificationService : IProductIdentificationService
 
         try
         {
-            var untrusted = new UntrustedListingText(listing.Title, listing.Description, listing.Attributes);
-            var result = await _aiProvider.ExtractAsync(untrusted, _catalog.Products, cancellationToken).ConfigureAwait(false);
-
-            // The model may only choose from the catalog. Anything else is discarded.
-            var product = result?.CatalogId is null ? null : _catalog.FindById(result.CatalogId);
-            if (product is null || result is null)
+            var result = await ExtractWithCacheAsync(_aiProvider, listing, cancellationToken).ConfigureAwait(false);
+            if (result is null || !result.IsProduct)
             {
                 return null;
+            }
+
+            // A catalog id must exist in the catalog. Unknown ids are discarded, never trusted.
+            var product = result.CatalogId is null ? null : _catalog.FindById(result.CatalogId);
+            if (product is null)
+            {
+                return CreateDynamicProduct(result, _aiProvider.Name);
             }
 
             var storage = result.StorageGb is { } gb && product.StorageOptionsGb.Contains(gb) ? gb : product.BaseStorageGb;
@@ -351,6 +391,8 @@ public sealed class ProductIdentificationService : IProductIdentificationService
                 Condition = result.Condition,
                 Confidence = Math.Clamp(result.Confidence, 0, _options.MaxAiConfidence),
                 Method = IdentificationMethod.Llm,
+                IsAccessoryOnly = result.IsAccessoryOnly,
+                SearchQuery = ComposeSearchQuery(product.Manufacturer, product.Model),
                 Notes = [$"Produkt per KI ({_aiProvider.Name}) erkannt und gegen den Katalog validiert."],
             };
         }
@@ -360,6 +402,86 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             return null;
         }
     }
+
+    private ProductIdentification? CreateDynamicProduct(AiExtractionResult result, string providerName)
+    {
+        if (!_options.EnableDynamicProducts || string.IsNullOrWhiteSpace(result.Model))
+        {
+            return null;
+        }
+
+        var manufacturer = string.IsNullOrWhiteSpace(result.Manufacturer) ? null : result.Manufacturer.Trim();
+        var model = result.Model.Trim();
+        var slug = string.Join('-', TextNormalizer.Tokenize(ComposeSearchQuery(manufacturer, model)));
+        if (slug.Length == 0)
+        {
+            return null;
+        }
+
+        var searchQuery = string.IsNullOrWhiteSpace(result.SearchQuery) ? ComposeSearchQuery(manufacturer, model) : result.SearchQuery.Trim();
+        return new ProductIdentification
+        {
+            IsIdentified = true,
+            CatalogId = ProductIdentification.DynamicIdPrefix + slug,
+            Category = result.Category,
+            Manufacturer = manufacturer,
+            Model = model,
+            StorageGb = result.StorageGb is > 0 and <= 65536 ? result.StorageGb : null,
+            Condition = result.Condition,
+            Confidence = Math.Clamp(result.Confidence, 0, _options.MaxAiConfidence),
+            Method = IdentificationMethod.Llm,
+            IsAccessoryOnly = result.IsAccessoryOnly,
+            SearchQuery = searchQuery.Length > 120 ? searchQuery[..120] : searchQuery,
+            Notes = [$"Produkt nicht im Katalog – per KI ({providerName}) erkannt. Bitte Modell prüfen."],
+        };
+    }
+
+    private async Task<AiExtractionResult?> ExtractWithCacheAsync(
+        IProductExtractionAiProvider provider,
+        ListingSnapshot listing,
+        CancellationToken cancellationToken)
+    {
+        var cacheKey = $"ai-extraction:v1:{provider.Name}:{HashListingText(listing)}";
+        if (_cache is not null)
+        {
+            var cached = await _cache.GetAsync<CachedAiExtraction>(cacheKey, cancellationToken).ConfigureAwait(false);
+            if (cached is not null)
+            {
+                return cached.Result;
+            }
+        }
+
+        var untrusted = new UntrustedListingText(listing.Title, listing.Description, listing.Attributes);
+        var result = await provider.ExtractAsync(untrusted, _catalog.Products, cancellationToken).ConfigureAwait(false);
+        if (_cache is not null)
+        {
+            await _cache.SetAsync(cacheKey, new CachedAiExtraction(result), _options.AiResultCacheDuration, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        return result;
+    }
+
+    private static string HashListingText(ListingSnapshot listing)
+    {
+        var builder = new StringBuilder().Append(listing.Title).Append('\n').Append(listing.Description).Append('\n');
+        foreach (var (key, value) in listing.Attributes.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+        {
+            builder.Append(key).Append('=').Append(value).Append('\n');
+        }
+
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(builder.ToString())))[..32];
+    }
+
+    private sealed record CachedAiExtraction(AiExtractionResult? Result);
+
+    private sealed record ListingFeatures(
+        IReadOnlyList<string> Defects,
+        ItemCondition Condition,
+        string? Color,
+        bool? OriginalPackaging,
+        bool HasWarranty,
+        bool HasInvoice,
+        IReadOnlyList<string> Accessories);
 
     private sealed record AliasMatch(CatalogProduct Product, double Score, int Length, int Start, int End);
 }

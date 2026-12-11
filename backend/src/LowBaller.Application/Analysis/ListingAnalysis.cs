@@ -33,5 +33,8 @@ public sealed record ListingAnalysis
     public IReadOnlyList<string> Explanation { get; init; } = [];
     public IReadOnlyList<string> DepreciatingFactors { get; init; } = [];
     public required bool IsSimulated { get; init; }
+
+    /// <summary>True when AI recognised the product or collected comparables. The UI labels such results.</summary>
+    public bool IsAiAssisted { get; init; }
     public required DateTimeOffset AnalyzedAt { get; init; }
 }

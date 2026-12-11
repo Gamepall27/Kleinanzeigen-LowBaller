@@ -14,6 +14,12 @@ public sealed record MarketDataQuery
     public required string Manufacturer { get; init; }
     public required string Model { get; init; }
     public int? StorageGb { get; init; }
+
+    /// <summary>Free-text search phrase for text-based providers (eBay, web search).</summary>
+    public required string SearchQuery { get; init; }
+
+    /// <summary>True when the product is not part of the reference catalog.</summary>
+    public bool IsDynamicProduct { get; init; }
 }
 
 public sealed record MarketDataResult

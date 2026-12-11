@@ -68,6 +68,10 @@ export interface ComparableListing {
   observedAt: string;
   url?: string;
   isSimulated: boolean;
+  /** Collected by AI web research; the source link was verified, the extracted values should be checked. */
+  isAiCollected?: boolean;
+  /** Provider-assessed similarity to the searched product (1 = same product). */
+  similarity?: number;
 }
 
 export interface WeightedComparable {
@@ -100,6 +104,7 @@ export interface Valuation {
   dataSources: string[];
   valuationWarnings: string[];
   isSimulated: boolean;
+  isAiAssisted?: boolean;
   confidenceBreakdown: ConfidenceComponent[];
 }
 
@@ -124,6 +129,8 @@ export interface ListingAnalysis {
   explanation: string[];
   depreciatingFactors: string[];
   isSimulated: boolean;
+  /** AI recognised the product or collected comparables. */
+  isAiAssisted?: boolean;
   analyzedAt: string;
 }
 

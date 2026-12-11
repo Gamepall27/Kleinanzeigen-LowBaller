@@ -19,6 +19,12 @@ public sealed class ValuationOptions
     /// <summary>Minimum identification confidence (0..1) for an estimate.</summary>
     public double MinimumIdentificationConfidence { get; set; } = 0.5;
 
+    /// <summary>Comparables whose provider-assessed similarity is below this value are not used.</summary>
+    public double MinimumComparableSimilarity { get; set; } = 0.35;
+
+    /// <summary>Similarity factor for a different storage configuration (only for products outside the catalog).</summary>
+    public double OtherConfigurationSimilarity { get; set; } = 0.5;
+
     public double TimeDecayHalfLifeDays { get; set; } = 30;
     public int MaximumComparableAgeDays { get; set; } = 180;
     public double OutlierIqrMultiplier { get; set; } = 1.5;

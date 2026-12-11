@@ -19,6 +19,9 @@ public sealed record AggregatedMarketData
 
 public interface IMarketDataAggregationService
 {
+    /// <summary>True when at least one enabled provider can search for products outside the catalog.</summary>
+    bool SupportsDynamicProducts { get; }
+
     Task<AggregatedMarketData> GetComparablesAsync(MarketDataQuery query, CancellationToken cancellationToken);
 }
 
@@ -38,10 +41,12 @@ public sealed class MarketDataAggregationService(
     private readonly IReadOnlyList<IMarketDataProvider> _providers = providers.ToArray();
     private readonly MarketDataOptions _options = options.Value;
 
+    public bool SupportsDynamicProducts => _providers.Any(provider => provider.IsEnabled && provider.SupportsDynamicProducts);
+
     public async Task<AggregatedMarketData> GetComparablesAsync(MarketDataQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
-        var cacheKey = $"market-data:v1:{query.VariantKey}";
+        var cacheKey = $"market-data:v2:{query.VariantKey}";
 
         var cached = await cache.GetAsync<AggregatedMarketData>(cacheKey, cancellationToken).ConfigureAwait(false);
         if (cached is not null)
@@ -64,7 +69,10 @@ public sealed class MarketDataAggregationService(
     {
         // Not bound to a single caller's token: other callers may be waiting for the same result.
         using var cts = new CancellationTokenSource(_options.ProviderTimeout);
-        var enabled = _providers.Where(provider => provider.IsEnabled).ToArray();
+        // Catalog-bound providers (e.g. the simulator) cannot serve products outside the catalog.
+        var enabled = _providers
+            .Where(provider => provider.IsEnabled && (!query.IsDynamicProduct || provider.SupportsDynamicProducts))
+            .ToArray();
         var warnings = new List<string>();
 
         if (enabled.Length == 0)

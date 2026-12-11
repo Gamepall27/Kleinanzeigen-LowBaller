@@ -35,7 +35,8 @@ export class ApiClient {
     options: ApiClientOptions = {},
   ) {
     this.options = {
-      timeoutMs: options.timeoutMs ?? 10_000,
+      // AI recognition and web research can take up to a minute for a product the server has not seen yet.
+      timeoutMs: options.timeoutMs ?? 120_000,
       maxRetries: options.maxRetries ?? 2,
       baseDelayMs: options.baseDelayMs ?? 500,
       failureThreshold: options.failureThreshold ?? 3,

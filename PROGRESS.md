@@ -31,3 +31,15 @@
 - `dotnet test` (Backend) und `npm run typecheck && npm test && npm run build` (Erweiterung) laufen grün.
 - `npm run e2e` lädt die gebaute Erweiterung in Chrome, öffnet eine synthetische Ergebnisseite, analysiert fünf Anzeigen (normal, Bundle, überteuert, Zubehör, unbekanntes Produkt) und erzeugt Screenshots (siehe `docs/images`).
 - `docker compose up --build` startet API und Redis; Marktdaten werden in Redis pro Variante gecacht.
+
+## Dynamische Analyse mit echten Daten (Dezember 2026)
+
+| Punkt | Status | Anmerkung |
+|---|---|---|
+| eBay Browse API | ✅ | Aktuelle Gebraucht-Angebote auf ebay.de mit Link; braucht `EBAY_CLIENT_ID`/`EBAY_CLIENT_SECRET` |
+| KI-Produkterkennung (Claude) | ✅ | Auch für Produkte außerhalb des Katalogs, inkl. Spec-Beschreibung bei Laptops; braucht `ANTHROPIC_API_KEY` |
+| KI-Websuche nach Vergleichspreisen | ✅ | Nur Preise mit in den Suchergebnissen belegter URL; Kennzeichnung `KI` |
+| Suchbegriff aus dem Titel (ohne KI) | ✅ | Für unbekannte Produkte, wenn eBay aktiv ist |
+| Ähnliche Produkte/Konfigurationen gewichtet | ✅ | Siehe ADR-16 |
+| Simulator standardmäßig aus | ✅ | Wird bei echten Schlüsseln automatisch abgeschaltet |
+| Live-Test gegen eBay und Anthropic | ⏳ | Ohne Schlüssel nicht möglich; Parser und Logik sind per Unit-Test abgedeckt |

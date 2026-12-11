@@ -7,6 +7,7 @@ using LowBaller.Domain.Listings;
 using LowBaller.Domain.MarketData;
 using LowBaller.Domain.Products;
 using LowBaller.Domain.Valuation;
+using Microsoft.Extensions.Options;
 
 namespace LowBaller.Application.Analysis;
 
@@ -27,9 +28,11 @@ public sealed class ListingAnalysisService(
     IMarketValuationService valuationService,
     IPriceRatingClassifier ratingClassifier,
     INegotiationService negotiationService,
-    TimeProvider timeProvider) : IListingAnalysisService
+    TimeProvider timeProvider,
+    IOptions<IdentificationOptions>? identificationOptions = null) : IListingAnalysisService
 {
     private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+    private readonly IdentificationOptions _identificationOptions = identificationOptions?.Value ?? new IdentificationOptions();
 
     public async Task<IReadOnlyList<ListingAnalysis>> AnalyzeBatchAsync(IReadOnlyList<ListingSnapshot> listings, CancellationToken cancellationToken)
     {
@@ -63,6 +66,12 @@ public sealed class ListingAnalysisService(
 
         var product = await identificationService.IdentifyAsync(listing, cancellationToken).ConfigureAwait(false);
 
+        // Not in the catalog and no AI: search by the cleaned-up title, if a text-based source is available.
+        if (!product.IsIdentified && !product.IsAccessoryOnly && product.SearchQuery is not null && marketDataService.SupportsDynamicProducts)
+        {
+            product = PromoteToFreeTextProduct(product);
+        }
+
         if (product.IsAccessoryOnly)
         {
             return new ListingAnalysis
@@ -77,13 +86,30 @@ public sealed class ListingAnalysisService(
             };
         }
 
+        if (product.IsDynamicProduct && !marketDataService.SupportsDynamicProducts)
+        {
+            return new ListingAnalysis
+            {
+                ListingId = listing.ListingId,
+                Status = AnalysisStatus.NotIdentified,
+                StatusReason = "Produkt nicht im Katalog – für beliebige Produkte ist eine echte Datenquelle (eBay-API oder KI-Websuche) nötig",
+                AskingPrice = listing.Price,
+                Product = product,
+                IsSimulated = false,
+                IsAiAssisted = product.Method == IdentificationMethod.Llm,
+                AnalyzedAt = now,
+            };
+        }
+
         if (!product.IsIdentified || product.CatalogId is null || product.VariantKey is null)
         {
             return new ListingAnalysis
             {
                 ListingId = listing.ListingId,
                 Status = AnalysisStatus.NotIdentified,
-                StatusReason = "Produkt nicht im unterstützten Katalog erkannt",
+                StatusReason = marketDataService.SupportsDynamicProducts
+                    ? "Produkt konnte nicht erkannt werden"
+                    : "Produkt nicht im unterstützten Katalog erkannt",
                 AskingPrice = listing.Price,
                 Product = product,
                 IsSimulated = false,
@@ -99,10 +125,14 @@ public sealed class ListingAnalysisService(
             Manufacturer = product.Manufacturer ?? string.Empty,
             Model = product.Model ?? string.Empty,
             StorageGb = product.StorageGb,
+            SearchQuery = product.SearchQuery ?? ProductIdentificationService.ComposeSearchQuery(product.Manufacturer, product.Model),
+            IsDynamicProduct = product.IsDynamicProduct,
         };
 
         var marketData = await marketDataService.GetComparablesAsync(query, cancellationToken).ConfigureAwait(false);
         var valuation = valuationService.Valuate(product, marketData.Listings, marketData.DataSources);
+        var isAiAssisted = product.Method == IdentificationMethod.Llm || marketData.Listings.Any(comparable => comparable.IsAiCollected);
+        valuation = valuation with { IsAiAssisted = isAiAssisted };
         if (marketData.Warnings.Count > 0)
         {
             valuation = valuation with { ValuationWarnings = [.. marketData.Warnings, .. valuation.ValuationWarnings] };
@@ -127,7 +157,22 @@ public sealed class ListingAnalysisService(
             Explanation = BuildExplanation(product, valuation, askingPrice, deviation),
             DepreciatingFactors = BuildDepreciatingFactors(product),
             IsSimulated = valuation.IsSimulated,
+            IsAiAssisted = isAiAssisted,
             AnalyzedAt = now,
+        };
+    }
+
+    private ProductIdentification PromoteToFreeTextProduct(ProductIdentification product)
+    {
+        var slug = string.Join('-', TextNormalizer.Tokenize(product.SearchQuery));
+        return product with
+        {
+            IsIdentified = true,
+            CatalogId = ProductIdentification.DynamicIdPrefix + slug,
+            Model = product.SearchQuery,
+            Confidence = _identificationOptions.FreeTextConfidence,
+            Method = IdentificationMethod.FreeText,
+            Notes = [.. product.Notes, $"Kein Katalogprodukt: Vergleichspreise werden per Suchbegriff \"{product.SearchQuery}\" gesucht."],
         };
     }
 
@@ -179,6 +224,20 @@ public sealed class ListingAnalysisService(
             var direction = deviation >= 0 ? "über" : "unter";
             lines.Add(string.Create(German,
                 $"Der Angebotspreis von {askingPrice:0} € liegt {Math.Abs(deviation.Value):0.0} % {direction} dem geschätzten Marktwert von {valuation.EstimatedMarketValue:0} €."));
+        }
+
+        if (product.Method == IdentificationMethod.Llm)
+        {
+            lines.Add("Das Produkt wurde per KI erkannt. Bitte prüfen, ob Modell und Variante stimmen.");
+        }
+        else if (product.Method == IdentificationMethod.FreeText)
+        {
+            lines.Add($"Kein Katalogprodukt: Vergleich über den Suchbegriff \"{product.SearchQuery}\". Das Ergebnis ist entsprechend grob.");
+        }
+
+        if (valuation.ComparableListings.Any(c => c.Listing.IsAiCollected && c.ExclusionReason is null))
+        {
+            lines.Add("Ein Teil der Vergleichspreise wurde per KI-Websuche gesammelt. Jede Quelle ist verlinkt – Preise bitte stichprobenartig prüfen.");
         }
 
         if (valuation.IsSimulated)

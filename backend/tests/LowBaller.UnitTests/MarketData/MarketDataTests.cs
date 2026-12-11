@@ -23,6 +23,7 @@ public sealed class MarketDataTests
         Manufacturer = "Apple",
         Model = "iPhone 15 Pro",
         StorageGb = 256,
+        SearchQuery = "Apple iPhone 15 Pro",
     };
 
     private static MockMarketDataProvider CreateMock(bool enabled = true) =>

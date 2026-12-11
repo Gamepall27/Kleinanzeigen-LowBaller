@@ -104,9 +104,16 @@ public sealed class ComparableListingService(IOptions<ValuationOptions> options)
             return "Defektes Gerät";
         }
 
-        if (target.StorageGb is not null && listing.StorageGb is not null && listing.StorageGb != target.StorageGb)
+        // Catalog products are compared strictly. For products outside the catalog, other configurations are
+        // allowed as similar items with a lower weight (see ComputeSimilarity).
+        if (target.StorageGb is not null && listing.StorageGb is not null && listing.StorageGb != target.StorageGb && !target.IsDynamicProduct)
         {
             return "Andere Speicherkonfiguration";
+        }
+
+        if (listing.Similarity is { } providerSimilarity && providerSimilarity < _options.MinimumComparableSimilarity)
+        {
+            return "Zu unähnliches Produkt";
         }
 
         if (listing.PriceType == PricePointType.New)
@@ -127,12 +134,21 @@ public sealed class ComparableListingService(IOptions<ValuationOptions> options)
         return null;
     }
 
-    private static double ComputeSimilarity(ProductIdentification target, ComparableListing listing)
+    private double ComputeSimilarity(ProductIdentification target, ComparableListing listing)
     {
         var similarity = 1.0;
-        if (listing.CatalogId is null)
+        if (listing.Similarity is { } providerSimilarity)
+        {
+            similarity *= Math.Clamp(providerSimilarity, 0, 1);
+        }
+        else if (listing.CatalogId is null)
         {
             similarity *= 0.6;
+        }
+
+        if (target.StorageGb is not null && listing.StorageGb is not null && listing.StorageGb != target.StorageGb)
+        {
+            similarity *= _options.OtherConfigurationSimilarity;
         }
 
         if (target.StorageGb is not null && listing.StorageGb is null)
