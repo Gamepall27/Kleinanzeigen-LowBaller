@@ -91,7 +91,10 @@ internal static class ProductExtractionPrompt
               variant; for spec-only listings the key specs such as CPU and GPU). No condition words, no prices.
             - storage_gb: storage (or VRAM for graphics cards) in GB if stated, else null. Never RAM.
             - condition: the stated condition; Defective if the item is broken or sold for parts.
-            - is_accessory_only: true if only an accessory, spare part, packaging or case is sold.
+            - is_accessory_only: true if only an accessory, peripheral, spare part, packaging or case is sold
+              (e.g. a game controller, charging station, headset). Then catalog_id is null, and manufacturer,
+              model and search_query describe the accessory itself (e.g. "Sony", "DualSense Wireless-Controller"),
+              never the device it belongs to.
             - category: one of the listed categories, Unknown if none fits.
             - confidence: 0..1, how sure you are that manufacturer and model are right.
 

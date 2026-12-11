@@ -137,7 +137,8 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             var aiResult = await TryAiExtractionAsync(listing, cancellationToken).ConfigureAwait(false);
             if (aiResult is not null)
             {
-                return ApplyFeatures(aiResult, features, listing);
+                var aiIdentified = ApplyFeatures(aiResult, features, listing);
+                return aiIdentified.IsAccessoryOnly ? AsAccessory(aiIdentified) : aiIdentified;
             }
 
             notes.Add("Kein Produkt aus dem unterstützten Katalog erkannt.");
@@ -149,7 +150,8 @@ public sealed class ProductIdentificationService : IProductIdentificationService
                 StorageGb = ListingFeatureExtractor.DetectStorageValues(titleTokens).Cast<int?>().FirstOrDefault(),
                 SearchQuery = SearchQueryBuilder.FromTitle(listing.Title, manufacturer, _options.MaxSearchQueryWords),
             };
-            return ApplyFeatures(unidentified, features, listing);
+            var identified = ApplyFeatures(unidentified, features, listing);
+            return identified.IsAccessoryOnly ? AsAccessory(identified) : identified;
         }
 
         if (best.Score < 1)
@@ -207,6 +209,13 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             SearchQuery = ComposeSearchQuery(product.Manufacturer, product.Model),
         }, features, listing);
 
+        // "PS5 Controller": the title names a catalog device, but the listing sells an accessory of it.
+        // The accessory is valued as a product of its own, never with the device's prices.
+        if (ruleBased.IsAccessoryOnly)
+        {
+            return await IdentifyAccessoryAsync(listing, features, product.Manufacturer, cancellationToken).ConfigureAwait(false);
+        }
+
         if (ruleBased.Confidence >= _options.AiFallbackThreshold)
         {
             return ruleBased;
@@ -217,6 +226,35 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             ? ApplyFeatures(aiIdentification, features, listing) with { IsAccessoryOnly = ruleBased.IsAccessoryOnly || aiIdentification.IsAccessoryOnly }
             : ruleBased;
     }
+
+    /// <summary>
+    /// Identifies an accessory or peripheral sold on its own (controller, charging station, headset ...) as a product
+    /// outside the catalog: by AI when available, otherwise by a search phrase from the title.
+    /// </summary>
+    private async Task<ProductIdentification> IdentifyAccessoryAsync(
+        ListingSnapshot listing,
+        ListingFeatures features,
+        string? deviceManufacturer,
+        CancellationToken cancellationToken)
+    {
+        var ai = await TryAiExtractionAsync(listing, cancellationToken).ConfigureAwait(false);
+        if (ai is { IsDynamicProduct: true })
+        {
+            return AsAccessory(ApplyFeatures(ai, features, listing));
+        }
+
+        var accessory = ProductIdentification.Unidentified(["Zubehör oder Peripherie wird als eigenes Produkt bewertet."]) with
+        {
+            Manufacturer = deviceManufacturer,
+            StorageGb = null,
+            SearchQuery = SearchQueryBuilder.FromTitle(listing.Title, deviceManufacturer, _options.MaxSearchQueryWords),
+        };
+        return AsAccessory(ApplyFeatures(accessory, features, listing));
+    }
+
+    /// <summary>The accessory is the product itself, so it is not counted as an included extra.</summary>
+    private static ProductIdentification AsAccessory(ProductIdentification product) =>
+        product with { IsAccessoryOnly = true, Accessories = [] };
 
     /// <summary>"Apple" + "iPhone 15 Pro" → "Apple iPhone 15 Pro"; avoids "Apple Apple ...".</summary>
     public static string ComposeSearchQuery(string? manufacturer, string? model)
@@ -371,7 +409,8 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             }
 
             // A catalog id must exist in the catalog. Unknown ids are discarded, never trusted.
-            var product = result.CatalogId is null ? null : _catalog.FindById(result.CatalogId);
+            // An accessory is never valued as the catalog device it belongs to.
+            var product = result.CatalogId is null || result.IsAccessoryOnly ? null : _catalog.FindById(result.CatalogId);
             if (product is null)
             {
                 return CreateDynamicProduct(result, _aiProvider.Name);
@@ -443,7 +482,7 @@ public sealed class ProductIdentificationService : IProductIdentificationService
         ListingSnapshot listing,
         CancellationToken cancellationToken)
     {
-        var cacheKey = $"ai-extraction:v1:{provider.Name}:{HashListingText(listing)}";
+        var cacheKey = $"ai-extraction:v2:{provider.Name}:{HashListingText(listing)}";
         if (_cache is not null)
         {
             var cached = await _cache.GetAsync<CachedAiExtraction>(cacheKey, cancellationToken).ConfigureAwait(false);

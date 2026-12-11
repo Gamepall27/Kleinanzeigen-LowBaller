@@ -67,12 +67,14 @@ public sealed class ListingAnalysisService(
         var product = await identificationService.IdentifyAsync(listing, cancellationToken).ConfigureAwait(false);
 
         // Not in the catalog and no AI: search by the cleaned-up title, if a text-based source is available.
-        if (!product.IsIdentified && !product.IsAccessoryOnly && product.SearchQuery is not null && marketDataService.SupportsDynamicProducts)
+        // Accessories sold on their own (controller, charging station ...) are products of their own, too.
+        if (!product.IsIdentified && product.SearchQuery is not null && marketDataService.SupportsDynamicProducts)
         {
             product = PromoteToFreeTextProduct(product);
         }
 
-        if (product.IsAccessoryOnly)
+        // An accessory can only be valued by text search; it must never be valued with a catalog device's prices.
+        if (product.IsAccessoryOnly && !product.IsDynamicProduct)
         {
             return new ListingAnalysis
             {
@@ -127,6 +129,7 @@ public sealed class ListingAnalysisService(
             StorageGb = product.StorageGb,
             SearchQuery = product.SearchQuery ?? ProductIdentificationService.ComposeSearchQuery(product.Manufacturer, product.Model),
             IsDynamicProduct = product.IsDynamicProduct,
+            IsAccessory = product.IsAccessoryOnly,
         };
 
         var marketData = await marketDataService.GetComparablesAsync(query, cancellationToken).ConfigureAwait(false);

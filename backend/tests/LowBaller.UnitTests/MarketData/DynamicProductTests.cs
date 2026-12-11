@@ -193,6 +193,67 @@ public sealed class DynamicProductTests
     }
 
     [Fact]
+    public async Task Accessory_named_after_a_catalog_device_is_identified_as_its_own_product()
+    {
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(TestData.Listing("PS5 Controller"), CancellationToken.None);
+
+        Assert.True(result.IsAccessoryOnly);
+        Assert.False(result.CatalogId?.StartsWith("sony-playstation", StringComparison.Ordinal) ?? false);
+        Assert.Equal("Sony PS5 Controller", result.SearchQuery);
+        Assert.Empty(result.Accessories);
+    }
+
+    [Fact]
+    public async Task Ai_names_the_accessory_and_never_binds_it_to_the_device()
+    {
+        var ai = new FakeAi(new AiExtractionResult
+        {
+            CatalogId = "sony-playstation-5-disc",
+            Manufacturer = "Sony",
+            Model = "DualSense Wireless-Controller",
+            SearchQuery = "Sony DualSense Controller",
+            IsAccessoryOnly = true,
+            Confidence = 0.9,
+        });
+        var service = new ProductIdentificationService(TestData.Catalog, Options.Create(new IdentificationOptions()), NullLogger<ProductIdentificationService>.Instance, ai);
+
+        var result = await service.IdentifyAsync(TestData.Listing("PS5 Controller"), CancellationToken.None);
+
+        Assert.True(result.IsDynamicProduct);
+        Assert.True(result.IsAccessoryOnly);
+        Assert.Equal("DualSense Wireless-Controller", result.Model);
+        Assert.Equal("Sony DualSense Controller", result.SearchQuery);
+    }
+
+    [Fact]
+    public async Task Standalone_accessory_is_valued_with_accessory_comparables()
+    {
+        var provider = new FakeTextProvider(
+        [
+            .. Enumerable.Range(0, 8).Select(i => Comparable($"Sony PS5 DualSense Controller Weiß {i}", 45 + i)),
+            Comparable("Ladestation für PS5 Controller", 20),
+            Comparable("Sony PlayStation 5 Disc Konsole", 420),
+        ]);
+
+        var result = await CreateAnalysis(provider).AnalyzeAsync(TestData.Listing("PS5 Controller", price: 40), CancellationToken.None);
+
+        Assert.Equal(AnalysisStatus.Analyzed, result.Status);
+        Assert.True(result.Product.IsAccessoryOnly);
+        Assert.InRange(result.Valuation!.EstimatedMarketValue!.Value, 40m, 55m);
+        Assert.Contains(result.Valuation.ComparableListings, c => c.Listing.Title.StartsWith("Ladestation", StringComparison.Ordinal) && c.ExclusionReason == "Nur Zubehör");
+    }
+
+    [Fact]
+    public void Classifier_treats_accessory_words_of_an_accessory_search_as_the_product()
+    {
+        var query = Query("Sony PS5 Controller", "Sony") with { IsAccessory = true };
+
+        Assert.False(ComparableTitleClassifier.Classify(query, "Sony DualSense PS5 Controller Weiß").IsAccessoryOnly);
+        Assert.True(ComparableTitleClassifier.Classify(query, "Ladestation für PS5 Controller").IsAccessoryOnly);
+        Assert.True(ComparableTitleClassifier.Classify(Query("Sony PS5", "Sony"), "Sony DualSense PS5 Controller Weiß").IsAccessoryOnly);
+    }
+
+    [Fact]
     public async Task Unknown_products_are_not_identified_without_a_text_based_source()
     {
         var time = new FixedTimeProvider(TestData.Now);
@@ -377,6 +438,7 @@ public sealed class DynamicProductTests
                     {
                         CatalogId = classification.MatchesProduct ? query.CatalogId : null,
                         Similarity = classification.Similarity,
+                        IsAccessoryOnly = classification.IsAccessoryOnly,
                     };
                 }).ToArray(),
             });

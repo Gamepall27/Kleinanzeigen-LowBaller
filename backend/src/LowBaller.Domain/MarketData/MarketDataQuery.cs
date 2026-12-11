@@ -20,6 +20,12 @@ public sealed record MarketDataQuery
 
     /// <summary>True when the product is not part of the reference catalog.</summary>
     public bool IsDynamicProduct { get; init; }
+
+    /// <summary>
+    /// True when the searched product is itself an accessory or peripheral (e.g. a controller). Comparable titles
+    /// with the same accessory words are then the product, not accessories of it.
+    /// </summary>
+    public bool IsAccessory { get; init; }
 }
 
 public sealed record MarketDataResult

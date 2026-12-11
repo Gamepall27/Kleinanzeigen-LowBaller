@@ -53,8 +53,20 @@ public static class ComparableTitleClassifier
             matches,
             Math.Round(similarity, 3),
             storage.Count > 0 ? storage[0] : null,
-            ListingFeatureExtractor.IsAccessoryOnly(titleTokens, 0) || IsMadeForProduct(titleTokens, queryTokens),
+            IsAccessoryFor(query, titleTokens, queryTokens),
             ListingFeatureExtractor.DetectDefects(TextNormalizer.TokenizeWithBoundaries(title)).Count > 0);
+    }
+
+    /// <summary>
+    /// Accessory of the searched product. When the searched product is itself an accessory ("PS5 Controller"), its own
+    /// words do not count: "DualSense Controller" is the product, "Ladestation für PS5 Controller" is an accessory of it.
+    /// </summary>
+    private static bool IsAccessoryFor(MarketDataQuery query, string[] titleTokens, string[] queryTokens)
+    {
+        var tokens = query.IsAccessory
+            ? titleTokens.Select(token => queryTokens.Contains(token) ? "_" : token).ToArray()
+            : titleTokens;
+        return ListingFeatureExtractor.IsAccessoryOnly(tokens, 0) || IsMadeForProduct(titleTokens, queryTokens);
     }
 
     /// <summary>"Akku für Dyson V11", "passend für iPhone 15": something made for the product, not the product.</summary>
