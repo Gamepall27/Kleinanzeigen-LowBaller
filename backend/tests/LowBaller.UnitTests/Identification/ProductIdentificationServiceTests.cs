@@ -217,4 +217,15 @@ public sealed class ProductIdentificationServiceTests
         Assert.False(result.IsIdentified);
         Assert.Null(result.VariantKey);
     }
+
+    [Fact]
+    public async Task Two_catalog_products_joined_as_a_bundle_stay_certain_enough_to_be_valued()
+    {
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(TestData.Listing("Xbox Series X + PS5"), CancellationToken.None);
+
+        Assert.Equal("Xbox Series X", result.Model);
+        Assert.Single(result.BundleComponents);
+        Assert.False(result.HasMultipleProducts);
+        Assert.True(result.Confidence >= 0.6, $"confidence {result.Confidence}");
+    }
 }

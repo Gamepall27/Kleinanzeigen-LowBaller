@@ -110,6 +110,67 @@ public static partial class DeviceSpecExtractor
     };
 
     /// <summary>
+    /// False only when two processor names contradict each other: other family, generation or model number.
+    /// "Intel Core i5" may be an i5-12450H, but an i5-12500H is not.
+    /// </summary>
+    public static bool MayBeSameProcessor(string a, string b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        if (ComponentPerformanceIndex.Key(a) == ComponentPerformanceIndex.Key(b))
+        {
+            return true;
+        }
+
+        if ((Exactness(a) == 3 && Exactness(b) == 3) || ShortCpu(a) is not { } family
+            || !string.Equals(family, ShortCpu(b), StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return IntelGeneration(a) is not { } generationA || IntelGeneration(b) is not { } generationB || generationA == generationB;
+    }
+
+    /// <summary>"Intel Core i5-12450H" and "Intel Core i5 (12. Gen)" → 12, "i5-8250U" → 8, "i5-1135G7" → 11.</summary>
+    private static int? IntelGeneration(string cpu)
+    {
+        var match = IntelGenerationOfNameRegex().Match(cpu);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        if (match.Groups["gen"].Success)
+        {
+            return int.Parse(match.Groups["gen"].Value, CultureInfo.InvariantCulture);
+        }
+
+        var number = match.Groups["number"].Value;
+        return int.Parse(number.Length == 5 || number[0] == '1' ? number[..2] : number[..1], CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// True when a title names a graphics card or processor but nothing that points to a complete computer:
+    /// "MSI GeForce RTX 3050 Ventus 8GB", "RTX 3050 Laptop GPU", "Intel Core i5-12400F". A card's "8GB" is no evidence.
+    /// </summary>
+    public static bool LooksLikeStandaloneComponent(string title, DeviceDescription description)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        ArgumentNullException.ThrowIfNull(description);
+        var specs = description.Specs;
+        if (!specs.HasProcessorOrGraphics || (specs.Cpu is not null && (specs.Gpu is not null || specs.RamGb is not null || specs.StorageGb is not null)))
+        {
+            return false;
+        }
+
+        // "ROG Strix" and "TUF Gaming" are graphics cards, too; "ROG Strix G15" and "TUF Gaming F15" are laptops.
+        var namesComputerLine = description.ModelLine is { } line && !GraphicsCardLines.Contains(line);
+        return !namesComputerLine && specs.DisplayInches is null && !ComputerRegex().IsMatch(ComponentWordRegex().Replace(title, " "));
+    }
+
+    private static readonly HashSet<string> GraphicsCardLines = new(StringComparer.OrdinalIgnoreCase) { "ROG Strix", "ROG", "TUF Gaming", "TUF", "Aorus", "Aero" };
+
+    /// <summary>
     /// Search phrase that finds devices with similar components across brands: "Laptop RTX 3050 i5".
     /// </summary>
     public static string SpecSearchQuery(DeviceSpecs specs, bool laptop)
@@ -375,6 +436,16 @@ public static partial class DeviceSpecExtractor
 
     [GeneratedRegex(@"\d{3,5}|Ryzen \d \d{4}|Apple M\d", RegexOptions.CultureInvariant)]
     private static partial Regex ExactModelRegex();
+
+    [GeneratedRegex(@"i[3579](?:-(?<number>\d{4,5})|\s*\((?<gen>\d{1,2})\. Gen\))", RegexOptions.CultureInvariant)]
+    private static partial Regex IntelGenerationOfNameRegex();
+
+    /// <summary>Words for a component made for a computer: "Laptop GPU", "Notebook-Grafikkarte", "PC Grafikkarte", "für PC".</summary>
+    [GeneratedRegex(@"(?:laptop|notebook|pc|computer|desktop)[\s-]*(?:gpu|grafik\w*|graphics|video|cpu|prozessor)|(?:für|for)\s+(?:gaming[\s-]*)?(?:laptop|notebook|pc|computer|desktop)s?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ComponentWordRegex();
+
+    [GeneratedRegex(@"laptop|notebook|macbook|ultrabook|(?<![\p{L}\d])(?:[\p{L}]+-)?(?:pc|computer|rechner|desktop|tower|workstation|all-in-one)(?![\p{L}\d])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ComputerRegex();
 
     [GeneratedRegex(@"i[3579]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex IntelShortRegex();

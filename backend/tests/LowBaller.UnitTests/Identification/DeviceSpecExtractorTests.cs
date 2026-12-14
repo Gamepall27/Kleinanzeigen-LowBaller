@@ -304,6 +304,59 @@ public sealed class DeviceComparisonTests
     {
         Assert.Equal(reason, DeviceComparison.Compare(Katana, title).ExclusionReason);
     }
+
+    [Theory]
+    [InlineData("MSI GeForce RTX 3050 Ventus 2X 8GB GDDR6")]
+    [InlineData("ASUS TUF Gaming GeForce RTX 3050 OC Grafikkarte für PC")]
+    [InlineData("NVIDIA RTX 3050 Laptop GPU Ersatz")]
+    [InlineData("Intel Core i5-12450H Prozessor")]
+    public void Standalone_components_are_excluded(string title)
+    {
+        Assert.Equal("Einzelne Komponente, kein vollständiges Gerät", DeviceComparison.Compare(Katana, title).ExclusionReason);
+    }
+
+    [Theory]
+    [InlineData("Gaming Laptop RTX 3050")]
+    [InlineData("MSI Katana GF66 RTX 3050 Laptop GPU")]
+    [InlineData("ASUS TUF Gaming F15 RTX 3050")]
+    [InlineData("Notebook 15,6 Zoll RTX 3050")]
+    [InlineData("Gaming-PC RTX 3050 16GB")]
+    public void Computers_without_a_named_processor_are_kept(string title)
+    {
+        Assert.Null(DeviceComparison.Compare(Katana, title).ExclusionReason);
+    }
+
+    [Fact]
+    public void A_gaming_laptop_is_no_comparable_for_one_with_integrated_graphics()
+    {
+        var office = Katana with { Specs = DeviceSpecExtractor.Describe("i5-12450H 16GB RAM", laptop: true).Specs };
+
+        Assert.Equal("Deutlich stärkere Komponenten", DeviceComparison.Compare(office, "Lenovo LOQ 15 i5-12450H RTX 3050 16GB RAM").ExclusionReason);
+        Assert.Equal(DeviceComparison.SameModelSameConfiguration, DeviceComparison.Compare(office, "MSI Katana GF66 i5-12450H 16GB RAM").Match);
+    }
+
+    [Fact]
+    public void Another_processor_of_the_same_tier_is_another_configuration()
+    {
+        var result = DeviceComparison.Compare(Katana, "MSI Katana GF66 i5-12500H RTX 3050 16GB RAM");
+
+        Assert.Equal(DeviceComparison.SameModelOtherConfiguration, result.Match);
+    }
+
+    [Theory]
+    [InlineData("Intel Core i5-12450H", "Intel Core i5-12500H", false)]
+    [InlineData("Intel Core i5-12450H", "Intel Core i5", true)]
+    [InlineData("Intel Core i5-12450H", "Intel Core i5 (12. Gen)", true)]
+    [InlineData("Intel Core i5-1135G7", "Intel Core i5 (12. Gen)", false)]
+    [InlineData("Intel Core i5-8250U", "Intel Core i5 (8. Gen)", true)]
+    [InlineData("Intel Core i7", "Intel Core i5", false)]
+    [InlineData("AMD Ryzen 7 5800H", "AMD Ryzen 7", true)]
+    [InlineData("Apple M2", "Apple M2 Pro", false)]
+    public void Processors_are_compared_by_their_full_name(string a, string b, bool expected)
+    {
+        Assert.Equal(expected, DeviceSpecExtractor.MayBeSameProcessor(a, b));
+        Assert.Equal(expected, DeviceSpecExtractor.MayBeSameProcessor(b, a));
+    }
 }
 
 internal static class ComponentPerformanceIndexTestsData

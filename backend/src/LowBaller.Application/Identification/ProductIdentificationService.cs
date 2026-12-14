@@ -324,7 +324,11 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             .Where(id => id != product.Id)
             .Distinct()
             .ToArray();
-        var hasMultipleProducts = distinctProducts.Length > 0 && !titleTokens.Contains("oder");
+        // "Xbox Series X + PS5": when the title split puts every further product into a part of its own, the offer is
+        // valued part by part, so the products do not make the identification of the main product less certain.
+        var bundle = BundleDetector.Split(listing.Title, product.Model);
+        var hasMultipleProducts = distinctProducts.Length > 0 && !titleTokens.Contains("oder")
+            && !IsResolvedByBundle(bundle, product, distinctProducts.Length);
         if (hasMultipleProducts)
         {
             confidence *= 0.5;
@@ -361,11 +365,22 @@ public sealed class ProductIdentificationService : IProductIdentificationService
 
         // Combination offer ("Xbox Series X + TMX Lenkrad + 2 Controller + Spiele"): the AI, when available,
         // names the further parts more precisely than the title split.
-        var bundle = BundleDetector.Split(listing.Title, product.Model);
         if (bundle.Components.Count > 0)
         {
             ruleBased = ruleBased with { BundleComponents = bundle.Components, Edition = bundle.Edition };
             var aiBundle = await TryAiExtractionAsync(listing, cancellationToken).ConfigureAwait(false);
+
+            // An uncertain main product is taken from the AI when it is more certain, as without further parts.
+            if (ruleBased.Confidence < _options.AiFallbackThreshold
+                && aiBundle is { IsAccessoryOnly: false } && aiBundle.Confidence > ruleBased.Confidence)
+            {
+                return ApplyFeatures(aiBundle, features, listing) with
+                {
+                    BundleComponents = aiBundle.BundleComponents.Count > 0 ? aiBundle.BundleComponents : bundle.Components,
+                    Edition = aiBundle.Edition ?? bundle.Edition,
+                };
+            }
+
             if (aiBundle is { BundleComponents.Count: > 0, IsAccessoryOnly: false })
             {
                 ruleBased = ruleBased with
@@ -393,6 +408,19 @@ public sealed class ProductIdentificationService : IProductIdentificationService
         return aiIdentification is not null && aiIdentification.Confidence > ruleBased.Confidence
             ? ApplyFeatures(aiIdentification, features, listing) with { IsAccessoryOnly = ruleBased.IsAccessoryOnly || aiIdentification.IsAccessoryOnly }
             : ruleBased;
+    }
+
+    /// <summary>True when the main part names only <paramref name="product"/> and the other products are parts that can be valued.</summary>
+    private bool IsResolvedByBundle(BundleSplit bundle, CatalogProduct product, int otherProducts)
+    {
+        if (bundle.Components.Count(component => component.CanBeValued) < otherProducts)
+        {
+            return false;
+        }
+
+        var matches = FindMatches(TextNormalizer.Tokenize(bundle.MainSegment));
+        return SelectBest(matches) is { } main && main.Product.Id == product.Id
+            && matches.All(match => match.Product.Id == product.Id || (match.Start < main.End && match.End > main.Start));
     }
 
     /// <summary>

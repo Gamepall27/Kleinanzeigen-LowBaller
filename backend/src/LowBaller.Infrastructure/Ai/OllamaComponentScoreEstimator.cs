@@ -18,6 +18,7 @@ namespace LowBaller.Infrastructure.Ai;
 public sealed class OllamaComponentScoreEstimator(
     IHttpClientFactory httpClientFactory,
     IOptions<OllamaOptions> options,
+    OllamaRequestGate gate,
     ILogger<OllamaComponentScoreEstimator> logger) : IComponentScoreEstimator
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
@@ -72,20 +73,17 @@ public sealed class OllamaComponentScoreEstimator(
             options = new { temperature = 0, num_ctx = 4096 },
         };
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(_options.RequestTimeout);
         try
         {
-            var client = httpClientFactory.CreateClient(OllamaProductExtractionProvider.HttpClientName);
-            using var response = await client.PostAsJsonAsync(new Uri(_options.BaseUrl!, "api/chat"), request, SerializerOptions, timeout.Token).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-            using var answer = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false), cancellationToken: timeout.Token).ConfigureAwait(false);
-            var content = answer.RootElement.TryGetProperty("message", out var message) && message.TryGetProperty("content", out var text) ? text.GetString() : null;
-            return content is null ? null : Parse(OllamaProductExtractionProvider.StripCodeFence(content), references, Name);
-        }
-        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new TimeoutException($"Ollama did not answer within {_options.RequestTimeout.TotalSeconds:0} s.", exception);
+            return await gate.RunAsync(async token =>
+            {
+                var client = httpClientFactory.CreateClient(OllamaProductExtractionProvider.HttpClientName);
+                using var response = await client.PostAsJsonAsync(new Uri(_options.BaseUrl!, "api/chat"), request, SerializerOptions, token).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+                using var answer = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false), cancellationToken: token).ConfigureAwait(false);
+                var content = answer.RootElement.TryGetProperty("message", out var message) && message.TryGetProperty("content", out var text) ? text.GetString() : null;
+                return content is null ? null : Parse(OllamaProductExtractionProvider.StripCodeFence(content), references, Name);
+            }, cancellationToken).ConfigureAwait(false);
         }
         catch (JsonException exception)
         {

@@ -36,8 +36,8 @@ public sealed record DeviceComparison(double Similarity, double PriceFactor, str
             && (target.Manufacturer is null || other.Brand is null || SameText(target.Manufacturer, other.Brand));
         var sameGpu = specs.Gpu is not null && other.Specs.Gpu is not null && SameText(specs.Gpu, other.Specs.Gpu);
         var sameCpu = specs.Cpu is not null && other.Specs.Cpu is not null
-            && SameText(DeviceSpecExtractor.ShortCpu(specs.Cpu) ?? specs.Cpu, DeviceSpecExtractor.ShortCpu(other.Specs.Cpu) ?? other.Specs.Cpu);
-        var sameConfiguration = (specs.Gpu is null || sameGpu) && (specs.Cpu is null || sameCpu)
+            && DeviceSpecExtractor.MayBeSameProcessor(specs.Cpu, other.Specs.Cpu);
+        var sameConfiguration = (specs.Gpu is null ? other.Specs.Gpu is null : sameGpu) && (specs.Cpu is null || sameCpu)
             && (specs.RamGb is null || other.Specs.RamGb is null || specs.RamGb == other.Specs.RamGb);
         var match = sameModel
             ? sameConfiguration ? SameModelSameConfiguration : SameModelOtherConfiguration
@@ -46,6 +46,12 @@ public sealed record DeviceComparison(double Similarity, double PriceFactor, str
         if (specs.Gpu is not null && other.Specs.Gpu is null && other.Specs.Cpu is null)
         {
             return new DeviceComparison(0, 1, match, "Konfiguration nicht erkennbar");
+        }
+
+        // A graphics card has nearly the performance index of a laptop with that card, but not its price.
+        if (DeviceSpecExtractor.LooksLikeStandaloneComponent(comparableTitle, other))
+        {
+            return new DeviceComparison(0, 1, match, "Einzelne Komponente, kein vollständiges Gerät");
         }
 
         var ratio = PerformanceRatio(specs, other.Specs);
@@ -78,7 +84,6 @@ public sealed record DeviceComparison(double Similarity, double PriceFactor, str
     /// <summary>Target performance divided by the comparable's, or null when one of them is unknown.</summary>
     private static double? PerformanceRatio(DeviceSpecs target, DeviceSpecs other)
     {
-        // Compare like with like: if only one side names its graphics, compare the processors alone.
         if (target.GpuScore is not null && other.GpuScore is not null)
         {
             return target.PerformanceScore / other.PerformanceScore;
@@ -90,6 +95,13 @@ public sealed record DeviceComparison(double Similarity, double PriceFactor, str
             return target.PerformanceScore / other.PerformanceScore;
         }
 
+        if (target.Gpu is null && target.CpuScore is not null && other.GpuScore is not null)
+        {
+            // The reverse: the comparable's graphics card is part of its price.
+            return target.PerformanceScore / other.PerformanceScore;
+        }
+
+        // Graphics without a performance figure: compare the processors alone.
         return target.CpuScore is { } cpu && other.CpuScore is { } otherCpu ? cpu / otherCpu : null;
     }
 

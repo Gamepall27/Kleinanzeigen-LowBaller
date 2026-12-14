@@ -153,6 +153,32 @@ public sealed class OllamaProductExtractionProviderTests
         Assert.IsType<AnthropicProductExtractionProvider>(provider);
     }
 
+    [Fact]
+    public async Task Recognition_and_estimates_share_the_concurrency_limit_and_queueing_does_not_time_out()
+    {
+        var options = Options.Create(new OllamaOptions
+        {
+            BaseUrl = new Uri("http://ollama.test:11434/"),
+            MaxConcurrentRequests = 1,
+            RequestTimeout = TimeSpan.FromSeconds(1),
+        });
+        using var gate = new OllamaRequestGate(options);
+        var handler = new SlowHandler(TimeSpan.FromMilliseconds(400));
+        var recognition = new OllamaProductExtractionProvider(new SingleClientFactory(handler), options, gate, NullLogger<OllamaProductExtractionProvider>.Instance);
+        var estimator = new OllamaComponentScoreEstimator(new SingleClientFactory(handler), options, gate, NullLogger<OllamaComponentScoreEstimator>.Instance);
+        (string, double)[] references = [("A", 10), ("B", 20), ("C", 30)];
+
+        // Four requests of 400 ms one after the other take longer than the timeout of a single request.
+        await Task.WhenAll(
+            recognition.ExtractAsync(Listing, Catalog, CancellationToken.None),
+            estimator.EstimateAsync(LowBaller.Application.Valuation.ComponentKind.Graphics, "X 1", true, references, CancellationToken.None),
+            recognition.ExtractAsync(Listing, Catalog, CancellationToken.None),
+            estimator.EstimateAsync(LowBaller.Application.Valuation.ComponentKind.Graphics, "X 2", true, references, CancellationToken.None));
+
+        Assert.Equal(4, handler.Requests);
+        Assert.Equal(1, handler.MaximumConcurrent);
+    }
+
     private static ServiceProvider BuildServices(Dictionary<string, string?> settings)
     {
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
@@ -163,7 +189,7 @@ public sealed class OllamaProductExtractionProviderTests
     }
 
     private static OllamaProductExtractionProvider CreateProvider(HttpMessageHandler handler, OllamaOptions options) =>
-        new(new SingleClientFactory(handler), Options.Create(options), NullLogger<OllamaProductExtractionProvider>.Instance);
+        new(new SingleClientFactory(handler), Options.Create(options), new OllamaRequestGate(Options.Create(options)), NullLogger<OllamaProductExtractionProvider>.Instance);
 
     private static HttpResponseMessage ChatResponse(string content) => new(HttpStatusCode.OK)
     {
@@ -176,6 +202,27 @@ public sealed class OllamaProductExtractionProviderTests
     private sealed class SingleClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class SlowHandler(TimeSpan delay) : HttpMessageHandler
+    {
+        private int _running;
+        private int _requests;
+        private int _maximum;
+
+        public int Requests => _requests;
+
+        public int MaximumConcurrent => _maximum;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _requests);
+            var running = Interlocked.Increment(ref _running);
+            _maximum = Math.Max(_maximum, running);
+            await Task.Delay(delay, cancellationToken);
+            Interlocked.Decrement(ref _running);
+            return ChatResponse(Answer);
+        }
     }
 
     private sealed class HangingHandler : HttpMessageHandler

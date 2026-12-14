@@ -132,6 +132,21 @@ public sealed class DynamicProductTests
     }
 
     [Fact]
+    public async Task An_uncertain_main_product_of_a_bundle_is_taken_from_a_more_certain_ai()
+    {
+        var ai = new FakeAi(new AiExtractionResult { CatalogId = "microsoft-xbox-series-x", Confidence = 0.9 });
+        var service = new ProductIdentificationService(TestData.Catalog, Options.Create(new IdentificationOptions()), NullLogger<ProductIdentificationService>.Instance, ai);
+
+        // Two devices in the main part: the title split cannot separate them.
+        var result = await service.IdentifyAsync(TestData.Listing("Xbox Series X PS5 + 2 Controller"), CancellationToken.None);
+
+        Assert.Equal(IdentificationMethod.Llm, result.Method);
+        Assert.Equal("microsoft-xbox-series-x", result.CatalogId);
+        Assert.Equal(0.75, result.Confidence);
+        Assert.Single(result.BundleComponents);
+    }
+
+    [Fact]
     public async Task Ai_answers_without_product_are_ignored()
     {
         var ai = new FakeAi(new AiExtractionResult { IsProduct = false, Confidence = 0.9 });

@@ -13,7 +13,7 @@ namespace LowBaller.Infrastructure.Ai;
 /// Same prompt and schema as the Claude provider; the JSON schema is enforced by Ollama's structured outputs
 /// (<c>format</c>) and the answer is validated again by <c>ProductIdentificationService</c>.
 /// </summary>
-public sealed class OllamaProductExtractionProvider : IProductExtractionAiProvider, IDisposable
+public sealed class OllamaProductExtractionProvider : IProductExtractionAiProvider
 {
     public const string HttpClientName = "Ollama";
 
@@ -25,19 +25,20 @@ public sealed class OllamaProductExtractionProvider : IProductExtractionAiProvid
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<OllamaProductExtractionProvider> _logger;
     private readonly OllamaOptions _options;
-    private readonly SemaphoreSlim _gate;
+    private readonly OllamaRequestGate _gate;
     private string? _systemPrompt;
 
     public OllamaProductExtractionProvider(
         IHttpClientFactory httpClientFactory,
         IOptions<OllamaOptions> options,
+        OllamaRequestGate gate,
         ILogger<OllamaProductExtractionProvider> logger)
     {
         ArgumentNullException.ThrowIfNull(options);
         _httpClientFactory = httpClientFactory;
         _logger = logger;
         _options = options.Value;
-        _gate = new SemaphoreSlim(Math.Max(1, _options.MaxConcurrentRequests));
+        _gate = gate;
     }
 
     public string Name => $"Ollama {_options.Model}";
@@ -68,25 +69,20 @@ public sealed class OllamaProductExtractionProvider : IProductExtractionAiProvid
             KeepAlive: _options.KeepAlive,
             Options: new ModelOptions(Temperature: 0, NumCtx: _options.ContextLength));
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        return await _gate.RunAsync(async token =>
         {
-            // The request timeout starts once a slot is free; time spent queueing does not count.
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(_options.RequestTimeout);
-
             var client = _httpClientFactory.CreateClient(HttpClientName);
             using var response = await client
-                .PostAsJsonAsync(new Uri(_options.BaseUrl!, "api/chat"), request, SerializerOptions, timeout.Token)
+                .PostAsJsonAsync(new Uri(_options.BaseUrl!, "api/chat"), request, SerializerOptions, token)
                 .ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                var error = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
+                var error = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
                 throw new HttpRequestException(
                     $"Ollama answered HTTP {(int)response.StatusCode}: {Truncate(error, 300)}", null, response.StatusCode);
             }
 
-            var answer = await response.Content.ReadFromJsonAsync<ChatResponse>(SerializerOptions, timeout.Token).ConfigureAwait(false);
+            var answer = await response.Content.ReadFromJsonAsync<ChatResponse>(SerializerOptions, token).ConfigureAwait(false);
             var content = answer?.Message?.Content;
             if (string.IsNullOrWhiteSpace(content))
             {
@@ -95,18 +91,8 @@ public sealed class OllamaProductExtractionProvider : IProductExtractionAiProvid
             }
 
             return ProductExtractionPrompt.Parse(StripCodeFence(content));
-        }
-        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new TimeoutException($"Ollama did not answer within {_options.RequestTimeout.TotalSeconds:0} s.", exception);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        }, cancellationToken).ConfigureAwait(false);
     }
-
-    public void Dispose() => _gate.Dispose();
 
     /// <summary>Small models sometimes wrap JSON in a Markdown code fence despite the schema.</summary>
     internal static string StripCodeFence(string content)

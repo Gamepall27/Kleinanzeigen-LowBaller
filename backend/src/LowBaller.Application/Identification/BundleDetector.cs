@@ -103,10 +103,10 @@ public static partial class BundleDetector
         var components = new List<BundleComponent>();
         foreach (var (segment, weak) in extraSegments)
         {
-            // After "mit"/"inkl." a part often describes the main product ("Laptop mit RTX 3060"): only peripherals
-            // and games count there.
-            if (Classify(segment, mainProductName ?? main) is { } component
-                && (!weak || component.Kind is not BundleComponentKind.Product))
+            // After "mit"/"inkl." a part often describes the main product ("Laptop mit RTX 3060", "mit beleuchteter
+            // Tastatur"): only plain peripherals and games count there.
+            if (Classify(segment, mainProductName ?? main, out var isNamed) is { } component
+                && (!weak || !isNamed))
             {
                 var existing = components.FindIndex(c => c.Name.Equals(component.Name, StringComparison.OrdinalIgnoreCase));
                 if (existing < 0)
@@ -119,8 +119,12 @@ public static partial class BundleDetector
         return new BundleSplit(main, edition, components);
     }
 
-    private static BundleComponent? Classify(string segment, string mainName)
+    /// <param name="segment">Title part after a separator.</param>
+    /// <param name="mainName">Main product, for the search phrase of plain peripherals.</param>
+    /// <param name="isNamed">True for a part with a name of its own, as opposed to "2 Controller" or games.</param>
+    private static BundleComponent? Classify(string segment, string mainName, out bool isNamed)
     {
+        isNamed = false;
         var words = WordRegex().Matches(segment).Select(m => m.Value.Trim('-', '.', '/')).Where(w => w.Length > 0).ToList();
         var quantity = 1;
         if (words.Count > 0 && ParseQuantity(words[0]) is { } leading)
@@ -169,11 +173,15 @@ public static partial class BundleDetector
 
         var query = string.Join(' ', meaningful.Where(word => !MinorWords.Contains(TextNormalizer.Normalize(word))));
         var informative = query.Split(' ').Length >= 2 || query.Any(char.IsDigit);
+        isNamed = informative;
+        // "Sony DualSense Controller" keeps its own search phrase but is still an accessory: as a product, all
+        // controller offers would be excluded from its comparables as "accessory only".
+        var kind = normalizedWords.Any(PeripheralWords.Contains) ? BundleComponentKind.Accessory : BundleComponentKind.Product;
         return new BundleComponent
         {
             Name = name,
             Quantity = quantity,
-            Kind = informative ? BundleComponentKind.Product : BundleComponentKind.Unspecified,
+            Kind = informative ? kind : BundleComponentKind.Unspecified,
             SearchQuery = informative ? query : null,
         };
     }

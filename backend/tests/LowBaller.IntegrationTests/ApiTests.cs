@@ -6,11 +6,22 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace LowBaller.IntegrationTests;
 
-/// <summary>The API without network access at start: the Blender Open Data snapshot is used as shipped.</summary>
+/// <summary>
+/// The API without network access: the Blender Open Data snapshot is used as shipped, and real credentials in the
+/// developer's environment are ignored, so the tests never send requests to eBay, Claude or Ollama.
+/// </summary>
 public sealed class OfflineApiFactory : WebApplicationFactory<Program>
 {
-    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
         builder.UseSetting("BlenderOpenData:RefreshOnline", "false");
+        foreach (var name in new[] { "EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET", "ANTHROPIC_API_KEY", "OLLAMA_URL" })
+        {
+            builder.UseSetting(name, string.Empty);
+        }
+
+        builder.UseSetting("EBAY_FAKE_API", "false");
+    }
 }
 
 public sealed class ApiTests(OfflineApiFactory factory) : IClassFixture<OfflineApiFactory>

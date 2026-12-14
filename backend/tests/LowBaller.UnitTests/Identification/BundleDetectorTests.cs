@@ -16,7 +16,7 @@ public sealed class BundleDetectorTests
             split.Components,
             wheel =>
             {
-                Assert.Equal(BundleComponentKind.Product, wheel.Kind);
+                Assert.Equal(BundleComponentKind.Accessory, wheel.Kind);
                 Assert.Equal("TMX Lenkrad", wheel.SearchQuery);
             },
             controllers =>
@@ -55,6 +55,22 @@ public sealed class BundleDetectorTests
     [InlineData("PS5 Digital Edition")]
     [InlineData("Samsung Galaxy S23 128GB + 8GB")]
     public void Ignores_minor_extras_and_specs(string title)
+    {
+        Assert.Empty(BundleDetector.Split(title).Components);
+    }
+
+    [Fact]
+    public void Named_peripherals_are_accessories_with_their_own_search_phrase()
+    {
+        var controller = Assert.Single(BundleDetector.Split("PS5 + Sony DualSense Controller", "PlayStation 5").Components);
+
+        Assert.Equal(BundleComponentKind.Accessory, controller.Kind);
+        Assert.Equal("Sony DualSense Controller", controller.SearchQuery);
+    }
+
+    [Theory]
+    [InlineData("Gaming Laptop mit beleuchteter Tastatur")]
+    public void Features_after_mit_are_not_parts(string title)
     {
         Assert.Empty(BundleDetector.Split(title).Components);
     }

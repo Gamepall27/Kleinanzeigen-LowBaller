@@ -67,6 +67,7 @@ public static class DependencyInjection
             }
         });
         services.AddHttpClient(OllamaProductExtractionProvider.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddSingleton<OllamaRequestGate>();
         services.AddSingleton<OllamaProductExtractionProvider>();
         services.AddSingleton<IComponentScoreEstimator, OllamaComponentScoreEstimator>();
         services.AddSingleton(ComponentPerformanceIndex.Shared);
