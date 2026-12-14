@@ -64,6 +64,21 @@ describe('AiSwitch', () => {
     expect(sendMessage).toHaveBeenCalledWith({ type: 'setAiConnection', connection: 'anthropic', anthropicApiKey: 'sk-ant-test-0123456789abcdef' });
   });
 
+  it('shows the saved connection once the settings have loaded', async () => {
+    const { container, root } = render(() => ({ ok: true, status: status({ mode: 'Anthropic', activeBackend: 'Anthropic' }) }));
+    cleanup = () => act(() => root.unmount());
+    await act(async () => root.render(<AiSwitch settings={DEFAULT_SETTINGS} />));
+    expect(container.querySelector('[aria-checked="true"]')!.textContent).toBe('Lokale KI');
+
+    const saved = { ...DEFAULT_SETTINGS, aiConnection: 'network' as const, networkServerUrl: 'https://server.tailnet.ts.net' };
+    await act(async () => root.render(<AiSwitch settings={saved} />));
+
+    expect(container.querySelector('[aria-checked="true"]')!.textContent).toBe('KI-Server');
+    expect((container.querySelector('input[type="url"], input[name="server"], input:not([type="password"])') as HTMLInputElement).value).toBe(
+      'https://server.tailnet.ts.net',
+    );
+  });
+
   it('explains when the LowBaller service on this PC is missing', async () => {
     const { container, root } = render((message) =>
       message.type === 'aiStatus' && message.serverUrl ? { ok: false, error: 'Backend nicht erreichbar' } : { ok: false, error: 'Backend nicht erreichbar' },

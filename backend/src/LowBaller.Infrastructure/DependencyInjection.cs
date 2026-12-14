@@ -70,12 +70,12 @@ public static class DependencyInjection
                 options.Model = model;
             }
 
-            // A local Ollama that LowBaller may start itself (Windows setup), or local mode without an address:
-            // use Ollama's default address on this machine.
-            if (options.BaseUrl is null
-                && (options.CanStartProcess || configuration.GetValue<AiMode?>($"{AiOptions.SectionName}:Mode") == AiMode.Local))
+            // Without an address: Ollama's default address on this machine. It counts as set up when LowBaller may start
+            // Ollama itself (Windows setup); otherwise only mode Local uses it, which can be switched on at runtime.
+            if (options.BaseUrl is null)
             {
                 options.BaseUrl = OllamaOptions.DefaultBaseUrl;
+                options.UsesImplicitBaseUrl = !options.CanStartProcess;
             }
 
             // new Uri(base, "api/chat") drops the last path segment unless the base ends with a slash.

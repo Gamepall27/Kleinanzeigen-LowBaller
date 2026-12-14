@@ -24,6 +24,9 @@ public interface IProductIdentificationService
 /// </summary>
 public sealed class ProductIdentificationService : IProductIdentificationService
 {
+    /// <summary>Confidence of a computer known only by its components (no brand, no model line).</summary>
+    internal const double SpecOnlyConfidence = 0.5;
+
     private static readonly HashSet<string> VariantModifiers =
     [
         "pro", "max", "plus", "mini", "ultra", "lite", "fe", "oled", "slim", "digital",
@@ -149,8 +152,12 @@ public sealed class ProductIdentificationService : IProductIdentificationService
         return notes.Count == 0 ? product : product with
         {
             Specs = DeviceSpecExtractor.WithScores(specs, laptop, _performanceIndex),
-            // An estimated component makes the comparison less certain.
-            Confidence = Math.Round(product.Confidence * (notes.Any(note => note.Contains("geschätzt", StringComparison.Ordinal)) ? 0.9 : 0.85), 2),
+            // An estimated or unknown component makes the comparison less certain, but the device itself is still
+            // identified: never below the confidence of a device known only by its components, which is the
+            // threshold for a valuation.
+            Confidence = Math.Max(
+                Math.Min(product.Confidence, SpecOnlyConfidence),
+                Math.Round(product.Confidence * (notes.Any(note => note.Contains("geschätzt", StringComparison.Ordinal)) ? 0.9 : 0.85), 2)),
             Notes = [.. product.Notes, .. notes],
         };
 
@@ -239,7 +246,7 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             StorageGb = null,
             SearchQuery = searchQuery,
             Specs = specs,
-            Confidence = Math.Max(product.Confidence, line is not null ? 0.7 : brand is not null ? 0.6 : 0.5),
+            Confidence = Math.Max(product.Confidence, line is not null ? 0.7 : brand is not null ? 0.6 : SpecOnlyConfidence),
             Method = product.Method == IdentificationMethod.None ? IdentificationMethod.FreeText : product.Method,
             // "i5 + RTX 3050" are parts of the device, not further products of a combination offer.
             BundleComponents = [.. product.BundleComponents.Where(component => !DeviceSpecExtractor.IsSpecFragment(component.Name))],

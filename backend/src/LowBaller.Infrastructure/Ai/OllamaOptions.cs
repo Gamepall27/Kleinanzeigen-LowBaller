@@ -60,6 +60,12 @@ public sealed class OllamaOptions
 
     public bool IsConfigured => BaseUrl is not null && !string.IsNullOrWhiteSpace(Model);
 
+    /// <summary>
+    /// True when nobody set an address and <see cref="BaseUrl"/> is only Ollama's default on this machine. Then the
+    /// local model is used in mode Local (switchable at runtime), but Auto does not prefer it over Claude.
+    /// </summary>
+    public bool UsesImplicitBaseUrl { get; set; }
+
     /// <summary>True when LowBaller can start Ollama itself.</summary>
     public bool CanStartProcess => !string.IsNullOrWhiteSpace(ExecutablePath);
 

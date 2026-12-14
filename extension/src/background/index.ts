@@ -78,7 +78,7 @@ async function setAiConnection(message: Extract<RequestMessage, { type: 'setAiCo
 
     // Results of the previous AI must not be shown as results of the new one.
     if (next.aiConnection !== current.aiConnection || next.networkServerUrl !== current.networkServerUrl || message.anthropicApiKey) {
-      await cache.clear();
+      await service.invalidate();
     }
 
     await saveSettings(next);

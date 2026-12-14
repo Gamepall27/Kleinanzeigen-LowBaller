@@ -159,4 +159,30 @@ describe('AnalysisService', () => {
 
     expect(await service.analyze([listing('1')], true)).toEqual({ ok: false, error: 'Backend nicht erreichbar' });
   });
+
+  it('does not cache an answer of the previous AI that arrives after a switch', async () => {
+    const cache = new AnalysisCache(memoryStorage());
+    let answer: (() => void) | null = null;
+    const send = vi.fn(
+      (listings: ReturnType<typeof listing>[]) =>
+        new Promise<ReturnType<typeof analysis>[]>((resolve) => {
+          answer = () => resolve(listings.map((l) => analysis(l.listingId)));
+        }),
+    );
+    const service = new AnalysisService(cache, new RequestBatcher(send, 30, 0), async () => 60);
+
+    const running = service.analyze([listing('1')]);
+    await vi.waitFor(() => expect(answer).not.toBeNull());
+    await service.invalidate();
+    answer!();
+    await running;
+
+    expect((await cache.getMany([listing('1')], 60)).size).toBe(0);
+    // A new request after the switch does not join the old one.
+    const again = service.analyze([listing('1')]);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    answer!();
+    await again;
+    expect((await cache.getMany([listing('1')], 60)).size).toBe(1);
+  });
 });

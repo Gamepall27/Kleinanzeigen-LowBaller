@@ -49,6 +49,11 @@ public sealed class OllamaRuntime : IDisposable
 
     public bool IsConfigured => _options.IsConfigured;
 
+    /// <summary>Set up on purpose (address, or Ollama that LowBaller starts), not just Ollama's default address.</summary>
+    public bool IsExplicitlyConfigured => _options.IsConfigured && !_options.UsesImplicitBaseUrl;
+
+    public bool RecognitionEnabled => _options.EnableProductRecognition;
+
     public string ModelName => _options.Model;
 
     /// <summary>True while an Ollama started by LowBaller is running.</summary>

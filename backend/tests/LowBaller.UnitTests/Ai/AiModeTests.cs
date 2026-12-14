@@ -94,6 +94,40 @@ public sealed class AiModeTests : IDisposable
     }
 
     [Fact]
+    public void Switching_to_local_mode_at_runtime_uses_ollama_on_this_machine()
+    {
+        var (services, store) = Build(new() { ["ANTHROPIC_API_KEY"] = Key });
+        var recognition = services.GetRequiredService<IProductExtractionAiProvider>();
+        var estimator = services.GetRequiredService<IComponentScoreEstimator>();
+        Assert.Equal("Claude", recognition.Name);
+        Assert.False(estimator.IsEnabled);
+
+        store.Update(new Dictionary<string, string?> { ["Ai:Mode"] = "Local" });
+
+        Assert.StartsWith("Ollama", recognition.Name, StringComparison.Ordinal);
+        Assert.True(recognition.IsEnabled);
+        Assert.True(estimator.IsEnabled);
+        Assert.Equal(AiMode.Local, services.GetRequiredService<AiStatusService>().ActiveBackend);
+    }
+
+    [Fact]
+    public void Auto_falls_back_to_claude_when_ollama_must_not_recognise_products()
+    {
+        var (services, _) = Build(new()
+        {
+            ["OLLAMA_URL"] = "http://127.0.0.1:11434",
+            ["Ai:Ollama:EnableProductRecognition"] = "false",
+            ["ANTHROPIC_API_KEY"] = Key,
+        });
+
+        var recognition = services.GetRequiredService<IProductExtractionAiProvider>();
+        Assert.Equal("Claude", recognition.Name);
+        Assert.True(recognition.IsEnabled);
+        // Ollama still estimates component scores, as before.
+        Assert.True(services.GetRequiredService<IComponentScoreEstimator>().IsEnabled);
+    }
+
+    [Fact]
     public void Without_any_ai_the_status_says_so()
     {
         var (services, _) = Build([]);

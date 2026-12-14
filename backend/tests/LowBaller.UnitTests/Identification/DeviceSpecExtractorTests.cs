@@ -40,6 +40,13 @@ public sealed class DeviceSpecExtractorTests
     }
 
     [Theory]
+    [InlineData("Gaming PC Ryzen 7 7800X3D RX 7900 XTX 32GB", "AMD Radeon RX 7900XTX")]
+    [InlineData("Gaming PC Ryzen 7 7800X3D RX 7900XT 32GB", "AMD Radeon RX 7900XT")]
+    [InlineData("Gaming PC Ryzen 5 RX 6600 16GB", "AMD Radeon RX 6600")]
+    public void Keeps_the_full_radeon_suffix(string text, string gpu) =>
+        Assert.Equal(gpu, DeviceSpecExtractor.Describe(text).Specs.Gpu);
+
+    [Theory]
     [InlineData("Lenovo Legion 5 Ryzen 7 5800H RTX 3060 16 GB / 1TB", "Lenovo", "Legion 5", "AMD Ryzen 7 5800H", "NVIDIA GeForce RTX 3060", 16, 1024)]
     [InlineData("Dell G15 15,6 Zoll i7-12700H / RTX 3050 Ti / 16 GB / 512GB", "Dell", "G15", "Intel Core i7-12700H", "NVIDIA GeForce RTX 3050 Ti", 16, 512)]
     [InlineData("ASUS TUF Gaming F15 GeForce GTX 1650 Core i5 8GB DDR4", "ASUS", "TUF Gaming F15", "Intel Core i5", "NVIDIA GeForce GTX 1650", 8, null)]
@@ -192,6 +199,19 @@ public sealed class DeviceIdentificationTests
     }
 
     [Fact]
+    public async Task An_estimated_chip_does_not_push_a_spec_only_computer_below_the_valuation_threshold()
+    {
+        var service = new ProductIdentificationService(
+            TestData.Catalog, Options.Create(new IdentificationOptions()), NullLogger<ProductIdentificationService>.Instance,
+            scoreEstimator: new FakeEstimator(), performanceIndex: new ComponentPerformanceIndex(ComponentPerformanceIndexTestsData.Snapshot));
+
+        var result = await service.IdentifyAsync(TestData.Listing("Laptop i7-2670QM GT 630M"), CancellationToken.None);
+
+        Assert.NotNull(result.Specs!.GpuScore);
+        Assert.True(result.Confidence >= new LowBaller.Application.Valuation.ValuationOptions().MinimumIdentificationConfidence, $"Confidence {result.Confidence}");
+    }
+
+    [Fact]
     public async Task The_ai_estimates_chips_missing_from_blender_open_data()
     {
         var estimator = new FakeEstimator();
@@ -217,12 +237,12 @@ public sealed class DeviceIdentificationTests
         var service = new ProductIdentificationService(
             TestData.Catalog, Options.Create(new IdentificationOptions()), NullLogger<ProductIdentificationService>.Instance,
             scoreEstimator: new FakeEstimator(), performanceIndex: new ComponentPerformanceIndex(ComponentPerformanceIndexTestsData.Snapshot));
-        var listing = TestData.Listing("Laptop i7-2670QM GT 630M");
+        var listing = TestData.Listing("Acer Laptop i7-2670QM GT 630M");
 
         var first = await service.IdentifyAsync(listing, CancellationToken.None);
         var second = await service.IdentifyAsync(listing, CancellationToken.None);
 
-        Assert.Equal(0.45, first.Confidence);
+        Assert.Equal(0.54, first.Confidence);
         Assert.Equal(first.Confidence, second.Confidence);
         Assert.Equal(first.Notes, second.Notes);
     }
@@ -269,15 +289,16 @@ public sealed class DeviceIdentificationTests
         Assert.Equal(expectedGpu, result.Specs.Gpu);
     }
 
-    [Fact]
-    public async Task A_computer_in_a_further_part_does_not_turn_the_main_product_into_a_computer()
+    [Theory]
+    [InlineData("Dyson V11 Absolute + MSI Katana Laptop i5-12450H RTX 3050", "MSI Katana")]
+    [InlineData("Dyson V11 + Lenovo ThinkPad i5-8250U 8GB RAM", "Lenovo ThinkPad")]
+    public async Task A_computer_in_a_further_part_does_not_turn_the_main_product_into_a_computer(string title, string component)
     {
-        var result = await TestData.CreateIdentificationService().IdentifyAsync(
-            TestData.Listing("Dyson V11 Absolute + MSI Katana Laptop i5-12450H RTX 3050"), CancellationToken.None);
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(TestData.Listing(title), CancellationToken.None);
 
         Assert.Null(result.Specs);
         Assert.StartsWith("Dyson V11", result.SearchQuery, StringComparison.Ordinal);
-        Assert.StartsWith("MSI Katana", Assert.Single(result.BundleComponents).Name, StringComparison.Ordinal);
+        Assert.StartsWith(component, Assert.Single(result.BundleComponents).Name, StringComparison.Ordinal);
     }
 
     private sealed class FakeEstimator : IComponentScoreEstimator

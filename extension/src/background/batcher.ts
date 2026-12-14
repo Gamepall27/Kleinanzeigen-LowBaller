@@ -26,17 +26,24 @@ export class RequestBatcher {
     const existing = this.inFlight.get(key);
     if (existing) return existing;
 
-    const promise = new Promise<ListingAnalysis>((resolve, reject) => {
+    const promise: Promise<ListingAnalysis> = new Promise<ListingAnalysis>((resolve, reject) => {
       this.queue.push({ listing, resolve, reject });
       if (this.queue.length >= this.maxBatchSize) {
         this.flush();
       } else if (!this.timer) {
         this.timer = setTimeout(() => this.flush(), this.delayMs);
       }
-    }).finally(() => this.inFlight.delete(key));
+    }).finally(() => {
+      if (this.inFlight.get(key) === promise) this.inFlight.delete(key);
+    });
 
     this.inFlight.set(key, promise);
     return promise;
+  }
+
+  /** Later requests no longer join requests that are already running (e.g. after switching the server). */
+  forgetInFlight(): void {
+    this.inFlight.clear();
   }
 
   private flush(): void {

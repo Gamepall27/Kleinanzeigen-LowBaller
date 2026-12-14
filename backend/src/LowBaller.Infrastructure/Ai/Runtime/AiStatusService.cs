@@ -27,14 +27,26 @@ public sealed class AiStatusService(
 
     public AiMode Mode => aiOptions.CurrentValue.Mode;
 
-    /// <summary>The AI used for recognition right now. Auto keeps the old rule: local model if set up, else Claude.</summary>
+    /// <summary>
+    /// The AI used for recognition right now. Auto keeps the old rule: local model if set up and allowed to recognise
+    /// products, else Claude, else a local model that only estimates component scores.
+    /// </summary>
     public AiMode? ActiveBackend => Mode switch
     {
         AiMode.Local => AiMode.Local,
         AiMode.Anthropic => AiMode.Anthropic,
-        _ when ollama.IsConfigured => AiMode.Local,
+        _ when ollama.IsExplicitlyConfigured && ollama.RecognitionEnabled => AiMode.Local,
         _ when anthropic.Options.IsConfigured => AiMode.Anthropic,
+        _ when ollama.IsExplicitlyConfigured => AiMode.Local,
         _ => null,
+    };
+
+    /// <summary>Whether the local model may be used at all (also for estimates next to Claude recognition in Auto).</summary>
+    public bool LocalModelUsable => Mode switch
+    {
+        AiMode.Local => ollama.IsConfigured,
+        AiMode.Anthropic => false,
+        _ => ollama.IsExplicitlyConfigured,
     };
 
     public AiStatusSnapshot GetStatus()
@@ -58,7 +70,7 @@ public sealed class AiStatusService(
             backend,
             provider,
             runtime,
-            ollama.IsConfigured,
+            ollama.IsExplicitlyConfigured,
             !string.IsNullOrWhiteSpace(key),
             string.IsNullOrWhiteSpace(key) || key.Length < 8 ? null : key[^4..]);
     }

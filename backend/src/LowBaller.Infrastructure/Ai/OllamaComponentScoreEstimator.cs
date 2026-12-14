@@ -43,7 +43,7 @@ public sealed class OllamaComponentScoreEstimator(
     private readonly OllamaOptions _options = options.Value;
 
     /// <summary>Only with the local model: in Anthropic mode Ollama is not started for this.</summary>
-    public bool IsEnabled => _options.IsConfigured && (status is null || status.ActiveBackend == AiMode.Local);
+    public bool IsEnabled => status?.LocalModelUsable ?? _options.IsConfigured;
 
     public string Name => $"KI-Schätzung, Ollama {_options.Model}";
 

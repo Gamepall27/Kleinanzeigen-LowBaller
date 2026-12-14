@@ -49,6 +49,10 @@ export function AiSwitch({ settings }: { settings: Settings }) {
 
   useEffect(() => setCurrent(settings), [settings]);
   useEffect(() => onSettingsChanged(setCurrent), []);
+  // The saved settings arrive after the first render (and change after a switch): follow them, but only when they
+  // change, so an edit in progress is kept.
+  useEffect(() => setView(current.aiConnection), [current.aiConnection]);
+  useEffect(() => setUrl(current.networkServerUrl), [current.networkServerUrl]);
 
   const refresh = useCallback(async () => {
     const [active, local] = await Promise.all([send({ type: 'aiStatus' }), send({ type: 'aiStatus', serverUrl: current.backendUrl })]);

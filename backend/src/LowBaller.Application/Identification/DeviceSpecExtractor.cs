@@ -438,7 +438,7 @@ public static partial class DeviceSpecExtractor
     [GeneratedRegex(@"(?<![\p{L}])(?:nvidia\s*)?(?:geforce\s*)?(?<series>RTX|GTX|GT|MX)\s*-?\s*(?<number>\d{3,4})(?<mobile>M(?![\p{L}]))?(?:\s*(?<suffix>Ti|Super))?(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex NvidiaRegex();
 
-    [GeneratedRegex(@"(?<![\p{L}])(?:amd\s*)?(?:radeon\s*)?RX\s*-?\s*(?<number>\d{4})\s*(?<suffix>M\s*XT|M|S|XT)?(?!\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?<![\p{L}])(?:amd\s*)?(?:radeon\s*)?RX\s*-?\s*(?<number>\d{4})\s*(?<suffix>M\s*XT|M|S|XTX|XT)?(?![\dX])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex RadeonRegex();
 
     [GeneratedRegex(@"(?<![\p{L}\d])(?:intel\s*)?(?:core\s*)?i(?<tier>[3579])\s*[-\s]?\s*(?<number>\d{4,5})(?<suffix>(?:[A-Z]{1,2}\d?)?)(?![\p{L}\d])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
