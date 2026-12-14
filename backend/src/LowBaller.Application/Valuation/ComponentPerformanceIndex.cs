@@ -113,6 +113,10 @@ public sealed partial class ComponentPerformanceIndex
     public ComponentScore? Find(ComponentKind kind, string name, bool laptop) =>
         kind == ComponentKind.Processor ? Processor(name) : Graphics(name, laptop);
 
+    /// <summary>The remembered estimate when <see cref="Find"/> relies on it, null when there is a benchmark.</summary>
+    public ComponentScore? FindEstimate(ComponentKind kind, string name, bool laptop) =>
+        _estimates.TryGetValue(EstimateKey(kind, name), out var estimate) && ReferenceEquals(Find(kind, name, laptop), estimate) ? estimate : null;
+
     /// <summary>Remembers an estimate for a component without benchmark (e.g. from the AI), for all later lookups.</summary>
     public void AddEstimate(ComponentKind kind, string name, ComponentScore score) =>
         _estimates[EstimateKey(kind, name)] = score with { IsEstimate = true };

@@ -119,6 +119,9 @@ public static partial class BundleDetector
         return new BundleSplit(main, edition, components);
     }
 
+    /// <summary>Describes a single title part; null for minor extras and specs ("OVP", "128GB").</summary>
+    public static BundleComponent? DescribePart(string segment) => Classify(segment, segment, out _);
+
     /// <param name="segment">Title part after a separator.</param>
     /// <param name="mainName">Main product, for the search phrase of plain peripherals.</param>
     /// <param name="isNamed">True for a part with a name of its own, as opposed to "2 Controller" or games.</param>

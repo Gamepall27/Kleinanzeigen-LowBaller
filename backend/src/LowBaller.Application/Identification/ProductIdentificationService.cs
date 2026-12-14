@@ -96,7 +96,23 @@ public sealed class ProductIdentificationService : IProductIdentificationService
         var notes = new List<string>();
         foreach (var (kind, name, score) in new[] { (ComponentKind.Processor, specs.Cpu, specs.CpuScore), (ComponentKind.Graphics, specs.Gpu, specs.GpuScore) })
         {
-            if (name is null || score is not null || DeviceSpecExtractor.Exactness(name) < 3)
+            if (name is null)
+            {
+                continue;
+            }
+
+            if (score is not null)
+            {
+                // An estimate made for an earlier listing is as uncertain as a new one.
+                if (_performanceIndex.FindEstimate(kind, name, laptop) is { } known)
+                {
+                    notes.Add(EstimateNote(name, known));
+                }
+
+                continue;
+            }
+
+            if (DeviceSpecExtractor.Exactness(name) < 3)
             {
                 continue;
             }
@@ -127,8 +143,7 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             }
 
             _performanceIndex.AddEstimate(kind, name, estimate);
-            notes.Add(string.Create(CultureInfo.GetCultureInfo("de-DE"),
-                $"Leistung von {name} nicht in Blender Open Data – geschätzt: Index {estimate.Index:0} ({estimate.Source})."));
+            notes.Add(EstimateNote(name, estimate));
         }
 
         return notes.Count == 0 ? product : product with
@@ -138,6 +153,10 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             Confidence = Math.Round(product.Confidence * (notes.Any(note => note.Contains("geschätzt", StringComparison.Ordinal)) ? 0.9 : 0.85), 2),
             Notes = [.. product.Notes, .. notes],
         };
+
+        static string EstimateNote(string component, ComponentScore estimate) => string.Create(
+            CultureInfo.GetCultureInfo("de-DE"),
+            $"Leistung von {component} nicht in Blender Open Data – geschätzt: Index {estimate.Index:0} ({estimate.Source}).");
     }
 
     /// <summary>
@@ -221,6 +240,29 @@ public sealed class ProductIdentificationService : IProductIdentificationService
 
         var titleMatches = FindMatches(titleTokens);
         var best = SelectBest(titleMatches);
+
+        // The main product of a combination offer is the one in its first part. "Dyson V11 + iPhone 13": the iPhone is a
+        // further part, although it is the only catalog product.
+        var titleSplit = BundleDetector.Split(listing.Title);
+        var productIsFurtherPart = false;
+        if (best is not null && titleSplit.Components.Count > 0)
+        {
+            var mainLength = TextNormalizer.Tokenize(titleSplit.MainSegment).Length;
+            if (SelectBest(titleMatches.Where(match => match.End <= mainLength)) is { } mainMatch)
+            {
+                best = mainMatch;
+            }
+            else if (BundleDetector.DescribePart(titleSplit.MainSegment) is { Kind: BundleComponentKind.Product })
+            {
+                return await IdentifyOutsideCatalogAsync(listing, features, notes, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                // "OVP + iPhone 13", "Controller + PS5": the first part is only an extra of the product.
+                productIsFurtherPart = true;
+            }
+        }
+
         var confidenceFactor = 1.0;
         var method = IdentificationMethod.CatalogExact;
 
@@ -273,28 +315,7 @@ public sealed class ProductIdentificationService : IProductIdentificationService
 
         if (best is null)
         {
-            var aiResult = await TryAiExtractionAsync(listing, cancellationToken).ConfigureAwait(false);
-            if (aiResult is not null)
-            {
-                var aiIdentified = ApplyFeatures(aiResult, features, listing);
-                return aiIdentified.IsAccessoryOnly ? AsAccessory(aiIdentified) : aiIdentified;
-            }
-
-            notes.Add("Kein Produkt aus dem unterstützten Katalog erkannt.");
-            var manufacturer = GetAttribute(listing, "Marke");
-            var titleBundle = BundleDetector.Split(listing.Title);
-            var mainTitle = titleBundle.Components.Count > 0 ? titleBundle.MainSegment : listing.Title;
-            var unidentified = ProductIdentification.Unidentified(notes) with
-            {
-                IsAccessoryOnly = ListingFeatureExtractor.IsAccessoryOnly(titleTokens, 0),
-                Manufacturer = manufacturer,
-                StorageGb = ListingFeatureExtractor.DetectStorageValues(titleTokens).Cast<int?>().FirstOrDefault(),
-                SearchQuery = SearchQueryBuilder.FromTitle(BundleDetector.RemoveEdition(mainTitle), manufacturer, _options.MaxSearchQueryWords),
-                BundleComponents = titleBundle.Components,
-                Edition = titleBundle.Edition,
-            };
-            var identified = ApplyFeatures(unidentified, features, listing);
-            return identified.IsAccessoryOnly ? AsAccessory(identified) : identified;
+            return await IdentifyOutsideCatalogAsync(listing, features, notes, cancellationToken).ConfigureAwait(false);
         }
 
         if (best.Score < 1)
@@ -327,6 +348,14 @@ public sealed class ProductIdentificationService : IProductIdentificationService
         // "Xbox Series X + PS5": when the title split puts every further product into a part of its own, the offer is
         // valued part by part, so the products do not make the identification of the main product less certain.
         var bundle = BundleDetector.Split(listing.Title, product.Model);
+        var isAccessoryOnly = ListingFeatureExtractor.IsAccessoryOnly(titleTokens, best.End);
+        if (productIsFurtherPart && MoveProductToMain(bundle, product) is { } reordered)
+        {
+            // "2 Controller + PS5" sells the device as well; "Hülle + Panzerglas iPhone 13" sells only accessories.
+            bundle = reordered;
+            isAccessoryOnly = ListingFeatureExtractor.IsAccessoryOnly(TextNormalizer.Tokenize(bundle.MainSegment), 0);
+        }
+
         var hasMultipleProducts = distinctProducts.Length > 0 && !titleTokens.Contains("oder")
             && !IsResolvedByBundle(bundle, product, distinctProducts.Length);
         if (hasMultipleProducts)
@@ -348,7 +377,7 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             ModelNumber = modelNumber,
             Generation = product.Generation,
             StorageGb = storage,
-            IsAccessoryOnly = ListingFeatureExtractor.IsAccessoryOnly(titleTokens, best.End),
+            IsAccessoryOnly = isAccessoryOnly,
             HasMultipleProducts = hasMultipleProducts,
             Confidence = Math.Round(Math.Clamp(confidence, 0, 1), 3),
             Method = method,
@@ -381,7 +410,9 @@ public sealed class ProductIdentificationService : IProductIdentificationService
                 };
             }
 
-            if (aiBundle is { BundleComponents.Count: > 0, IsAccessoryOnly: false })
+            // Parts named by the AI belong to its own main product; with another one they could contain this product.
+            if (aiBundle is { BundleComponents.Count: > 0, IsAccessoryOnly: false }
+                && (aiBundle.IsDynamicProduct || aiBundle.CatalogId == product.Id))
             {
                 ruleBased = ruleBased with
                 {
@@ -408,6 +439,75 @@ public sealed class ProductIdentificationService : IProductIdentificationService
         return aiIdentification is not null && aiIdentification.Confidence > ruleBased.Confidence
             ? ApplyFeatures(aiIdentification, features, listing) with { IsAccessoryOnly = ruleBased.IsAccessoryOnly || aiIdentification.IsAccessoryOnly }
             : ruleBased;
+    }
+
+    /// <summary>
+    /// Identifies a listing whose main product is not in the catalog: by AI when available, otherwise by a search phrase
+    /// from the main part of the title.
+    /// </summary>
+    private async Task<ProductIdentification> IdentifyOutsideCatalogAsync(
+        ListingSnapshot listing,
+        ListingFeatures features,
+        List<string> notes,
+        CancellationToken cancellationToken)
+    {
+        var aiResult = await TryAiExtractionAsync(listing, cancellationToken).ConfigureAwait(false);
+        if (aiResult is not null)
+        {
+            var aiIdentified = ApplyFeatures(aiResult, features, listing);
+            return aiIdentified.IsAccessoryOnly ? AsAccessory(aiIdentified) : aiIdentified;
+        }
+
+        notes.Add("Kein Produkt aus dem unterstützten Katalog erkannt.");
+        var manufacturer = GetAttribute(listing, "Marke");
+        var titleBundle = BundleDetector.Split(listing.Title);
+        var mainTitle = titleBundle.Components.Count > 0 ? titleBundle.MainSegment : listing.Title;
+        var mainTokens = TextNormalizer.Tokenize(mainTitle);
+        var unidentified = ProductIdentification.Unidentified(notes) with
+        {
+            IsAccessoryOnly = ListingFeatureExtractor.IsAccessoryOnly(mainTokens, 0),
+            Manufacturer = manufacturer,
+            StorageGb = ListingFeatureExtractor.DetectStorageValues(mainTokens).Cast<int?>().FirstOrDefault(),
+            SearchQuery = SearchQueryBuilder.FromTitle(BundleDetector.RemoveEdition(mainTitle), manufacturer, _options.MaxSearchQueryWords),
+            BundleComponents = titleBundle.Components,
+            Edition = titleBundle.Edition,
+        };
+        var identified = ApplyFeatures(unidentified, features, listing);
+        return identified.IsAccessoryOnly ? AsAccessory(identified) : identified;
+    }
+
+    /// <summary>
+    /// "Controller + PS5" → main part "PS5", further part "Controller", so the product is not valued a second time as
+    /// a part of itself. Null when no part is the product.
+    /// </summary>
+    private BundleSplit? MoveProductToMain(BundleSplit bundle, CatalogProduct product)
+    {
+        var components = bundle.Components.ToList();
+        var index = components.FindIndex(component => component.Kind == BundleComponentKind.Product
+            && FindMatches(TextNormalizer.Tokenize(component.Name)).Any(match => match.Product.Id == product.Id));
+        if (index < 0)
+        {
+            return null;
+        }
+
+        var own = components[index];
+        if (own.Quantity > 1)
+        {
+            components[index] = own with { Quantity = own.Quantity - 1 };
+        }
+        else
+        {
+            components.RemoveAt(index);
+        }
+
+        if (BundleDetector.DescribePart(bundle.MainSegment) is { } firstPart)
+        {
+            // A plain "Controller" is searched as a controller of the product.
+            var named = BundleDetector.Split($"{product.Model} + {bundle.MainSegment}", product.Model).Components;
+            components.Insert(0, named.Count == 1 ? named[0] : firstPart);
+        }
+
+        return bundle with { MainSegment = own.Name, Components = components };
     }
 
     /// <summary>True when the main part names only <paramref name="product"/> and the other products are parts that can be valued.</summary>

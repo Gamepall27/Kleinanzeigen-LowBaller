@@ -61,6 +61,18 @@ public static partial class DeviceSpecExtractor
         return new DeviceDescription(brand, modelLine, WithScores(specs, isLaptop, index), mentionsLaptop);
     }
 
+    /// <summary>True for a laptop, false for a desktop PC, null when the text does not tell.</summary>
+    public static bool? DetectLaptop(string? text)
+    {
+        var source = text ?? string.Empty;
+        if (LaptopRegex().IsMatch(source) || FindDisplay(source) is not null || (FindGpu(source)?.EndsWith('M') ?? false))
+        {
+            return true;
+        }
+
+        return DesktopRegex().IsMatch(source) ? false : null;
+    }
+
     /// <summary>Looks up the performance index of processor and graphics chip.</summary>
     public static DeviceSpecs WithScores(DeviceSpecs specs, bool laptop, ComponentPerformanceIndex? index = null)
     {
@@ -430,6 +442,9 @@ public static partial class DeviceSpecExtractor
 
     [GeneratedRegex(@"laptop|notebook|macbook|ultrabook|gaming-?laptop", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex LaptopRegex();
+
+    [GeneratedRegex(@"(?<![\p{L}\d])(?:[\p{L}]+-)?(?:pc|computer|rechner|desktop|tower|midi-?tower|workstation)(?![\p{L}\d])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex DesktopRegex();
 
     [GeneratedRegex(@"^(?:RTX|GTX|MX|RX|i[3579]|\d+\s*(?:GB|TB|Hz|Zoll)|DDR\d)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SpecTokenRegex();

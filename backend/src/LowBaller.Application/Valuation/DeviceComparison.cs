@@ -30,7 +30,10 @@ public sealed record DeviceComparison(double Similarity, double PriceFactor, str
     {
         ArgumentNullException.ThrowIfNull(target);
         var specs = target.Specs ?? throw new ArgumentException("Target has no configuration.", nameof(target));
-        var other = DeviceSpecExtractor.Describe(comparableTitle, laptop: target.Category == ProductCategory.Laptop);
+        // Laptop and desktop graphics of the same name differ in performance: the offer's own type counts. Only a title
+        // that does not tell is assumed to be the same type as the target.
+        var isLaptop = DeviceSpecExtractor.DetectLaptop(comparableTitle) ?? target.Category == ProductCategory.Laptop;
+        var other = DeviceSpecExtractor.Describe(comparableTitle, isLaptop);
 
         var sameModel = target.Model is { } model && other.ModelLine is { } line && SameText(model, line)
             && (target.Manufacturer is null || other.Brand is null || SameText(target.Manufacturer, other.Brand));

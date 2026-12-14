@@ -207,6 +207,22 @@ public sealed class DeviceIdentificationTests
         Assert.Equal(9, DeviceSpecExtractor.Describe("Laptop GT 630M i7-2670QM", index: index).Specs.GpuScore);
     }
 
+    [Fact]
+    public async Task A_remembered_estimate_lowers_the_confidence_like_a_new_one()
+    {
+        var service = new ProductIdentificationService(
+            TestData.Catalog, Options.Create(new IdentificationOptions()), NullLogger<ProductIdentificationService>.Instance,
+            scoreEstimator: new FakeEstimator(), performanceIndex: new ComponentPerformanceIndex(ComponentPerformanceIndexTestsData.Snapshot));
+        var listing = TestData.Listing("Laptop i7-2670QM GT 630M");
+
+        var first = await service.IdentifyAsync(listing, CancellationToken.None);
+        var second = await service.IdentifyAsync(listing, CancellationToken.None);
+
+        Assert.Equal(0.45, first.Confidence);
+        Assert.Equal(first.Confidence, second.Confidence);
+        Assert.Equal(first.Notes, second.Notes);
+    }
+
     private sealed class FakeEstimator : IComponentScoreEstimator
     {
         public List<string> Asked { get; } = [];
@@ -324,6 +340,19 @@ public sealed class DeviceComparisonTests
     public void Computers_without_a_named_processor_are_kept(string title)
     {
         Assert.Null(DeviceComparison.Compare(Katana, title).ExclusionReason);
+    }
+
+    [Theory]
+    [InlineData("Gaming-PC i5-12450H RTX 3050 16GB RAM", false)]
+    [InlineData("Gaming Laptop i5-12450H RTX 3050 16GB RAM", true)]
+    [InlineData("MSI Katana GF66 i5-12450H RTX 3050 16GB RAM", null)]
+    public void Graphics_are_scored_by_the_type_of_the_offer(string title, bool? laptop)
+    {
+        Assert.Equal(laptop, DeviceSpecExtractor.DetectLaptop(title));
+
+        // A desktop card of the same name is faster, so its price is converted down.
+        var factor = DeviceComparison.Compare(Katana, title).PriceFactor;
+        Assert.Equal(laptop == false, factor < 0.99);
     }
 
     [Fact]
