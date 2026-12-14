@@ -1,0 +1,31 @@
+name: Funktionswunsch
+description: Idee für eine neue Funktion oder Verbesserung
+title: "[Idee] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Welches Problem soll gelöst werden?
+      description: Beschreibe die Situation, in der dir etwas fehlt.
+    validations:
+      required: true
+  - type: textarea
+    id: vorschlag
+    attributes:
+      label: Vorschlag
+      description: Wie könnte die Lösung aussehen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternativen
+    attributes:
+      label: Alternativen
+      description: Hast du andere Lösungen in Betracht gezogen?
+  - type: checkboxes
+    id: regeln
+    attributes:
+      label: Projektgrundsätze
+      options:
+        - label: Die Idee kommt ohne zusätzliche Anfragen an Kleinanzeigen (Scraping) aus.
+          required: true

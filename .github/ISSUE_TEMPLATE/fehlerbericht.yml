@@ -1,0 +1,69 @@
+name: Fehlerbericht
+description: Etwas funktioniert nicht wie erwartet
+title: "[Fehler] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke für die Meldung! Sicherheitslücken bitte **nicht** hier melden, sondern wie in [SECURITY.md](../blob/main/SECURITY.md) beschrieben.
+        Bitte keine Zugangsdaten, API-Schlüssel oder persönlichen Daten aus Anzeigen posten.
+  - type: textarea
+    id: beschreibung
+    attributes:
+      label: Was ist passiert?
+      description: Kurze Beschreibung des Fehlers.
+    validations:
+      required: true
+  - type: textarea
+    id: schritte
+    attributes:
+      label: Schritte zum Nachvollziehen
+      placeholder: |
+        1. Suchseite öffnen: …
+        2. Auf „Analysieren“ klicken
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: erwartet
+    attributes:
+      label: Was hast du erwartet?
+    validations:
+      required: true
+  - type: dropdown
+    id: bereich
+    attributes:
+      label: Betroffener Bereich
+      options:
+        - Erweiterung (Chrome)
+        - Erweiterung (Edge)
+        - Backend / API
+        - Produkterkennung
+        - Bewertung / Marktwert
+        - Einrichtung / Docker
+        - Sonstiges
+    validations:
+      required: true
+  - type: dropdown
+    id: quelle
+    attributes:
+      label: Aktive Marktdatenquellen
+      multiple: true
+      options:
+        - eBay Browse API
+        - Claude (Anthropic)
+        - Ollama (lokal)
+        - Simulator
+        - Weiß ich nicht
+  - type: input
+    id: version
+    attributes:
+      label: Version / Commit
+      placeholder: z. B. 0.1.0 oder Commit-Hash
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs oder Fehlermeldungen
+      description: Browser-Konsole oder Backend-Log. Schlüssel vorher entfernen!
+      render: text
