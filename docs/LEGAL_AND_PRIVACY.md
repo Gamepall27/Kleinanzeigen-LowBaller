@@ -38,3 +38,9 @@ Dieses Dokument sammelt offene Punkte. Es ist **keine Rechtsberatung** und behau
 ## Haftung und Darstellung
 
 - Marktwerte, Spannen, Verhandlungs- und Reparaturempfehlungen sind Schätzungen. Die UI kennzeichnet simulierte Daten und den heuristischen Charakter der Konfidenz. Ein Haftungsausschluss sollte vor Veröffentlichung juristisch formuliert werden.
+
+## Veröffentlichung als Open Source
+
+- Lizenz: Apache 2.0 (`LICENSE`). Abhängigkeiten stehen unter MIT, Apache 2.0, BSD, ISC u. ä.; nur Build-Werkzeuge nutzen MPL-2.0 (nicht im Repository, nicht in der gebauten Erweiterung).
+- Es wird kein Backend öffentlich betrieben. Wer das Projekt nutzt oder forkt, betreibt es selbst mit eigenen Schlüsseln und ist für die Einhaltung der Bedingungen von Kleinanzeigen, eBay (API License Agreement) und Anthropic selbst verantwortlich.
+- Hinweis auf fehlende Verbindung zu Kleinanzeigen, eBay und Anthropic steht im README. Der Name „Kleinanzeigen LowBaller“ enthält eine fremde Marke; für ein reines Quellcode-Repository ist das Risiko gering, für einen Store-Eintrag sollte der Name geändert werden (z. B. „LowBaller für Kleinanzeigen“).
