@@ -103,4 +103,22 @@ describe('ContentController', () => {
     act(() => controller!.start());
     expect(document.querySelector(`[${HOST_ATTRIBUTE}]`)).toBeNull();
   });
+
+  it('shows on waiting badges that the AI is starting', async () => {
+    document.body.innerHTML = searchPage([resultCard('666', 'iPhone 13', '300 €')]);
+    let answer: (value: { ok: true; results: ReturnType<typeof analysis>[] }) => void = () => undefined;
+    const send = vi.fn<SendMessage>(() => new Promise((resolve) => (answer = resolve)));
+    controller = new ContentController(document, DEFAULT_SETTINGS, send);
+    act(() => controller!.start());
+
+    act(() => badgeRoot('666').querySelector('button')!.click());
+    expect(badgeRoot('666').textContent).toContain('Analysiere');
+
+    act(() => controller!.store.setAiNotice('KI fährt hoch, Modell lädt …'));
+    expect(badgeRoot('666').textContent).toContain('KI fährt hoch, Modell lädt');
+
+    act(() => controller!.store.setAiNotice(null));
+    await act(async () => answer({ ok: true, results: [analysis('666')] }));
+    expect(badgeRoot('666').textContent).toContain('700');
+  });
 });

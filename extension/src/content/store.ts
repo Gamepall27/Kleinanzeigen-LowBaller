@@ -18,6 +18,7 @@ export class ListingStore {
   private readonly entries = new Map<string, StoreEntry>();
   private readonly listeners = new Set<Listener>();
   private openId: string | null = null;
+  private notice: string | null = null;
 
   subscribe = (listener: Listener): (() => void) => {
     this.listeners.add(listener);
@@ -49,6 +50,17 @@ export class ListingStore {
 
   get openListingId(): string | null {
     return this.openId;
+  }
+
+  /** "AI is starting" text shown on badges that wait for an analysis; null when nothing waits for the AI. */
+  get aiNotice(): string | null {
+    return this.notice;
+  }
+
+  setAiNotice(notice: string | null): void {
+    if (notice === this.notice) return;
+    this.notice = notice;
+    this.emit();
   }
 
   private emit(): void {

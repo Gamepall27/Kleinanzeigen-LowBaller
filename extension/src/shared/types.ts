@@ -179,3 +179,42 @@ export interface AnalyzeListingsResponse {
   generatedAt: string;
   containsSimulatedData: boolean;
 }
+
+/** AI mode of the backend (GET /api/v1/ai/status). */
+export type BackendAiMode = 'Auto' | 'Local' | 'Anthropic';
+
+export type AiState = 'Idle' | 'Starting' | 'DownloadingModel' | 'LoadingModel' | 'Connecting' | 'Ready' | 'NotConfigured' | 'Error';
+
+export interface AiStatus {
+  mode: BackendAiMode;
+  activeBackend?: 'Local' | 'Anthropic' | null;
+  provider?: string | null;
+  state: AiState;
+  progress?: number | null;
+  message?: string | null;
+  localAiAvailable: boolean;
+  anthropicKeyConfigured: boolean;
+  anthropicKeyHint?: string | null;
+  canChangeSettings: boolean;
+}
+
+/** States in which the AI is on its way up; the extension waits and shows the notice. */
+export const AI_BUSY_STATES: ReadonlySet<AiState> = new Set(['Starting', 'DownloadingModel', 'LoadingModel', 'Connecting']);
+
+/** Short text for the "AI is starting" notice. */
+export function describeAiState(status: AiStatus): string {
+  switch (status.state) {
+    case 'Starting':
+      return 'KI fährt hoch …';
+    case 'DownloadingModel':
+      return `KI-Modell wird heruntergeladen${status.progress != null ? ` (${status.progress} %)` : ''} …`;
+    case 'LoadingModel':
+      return 'KI fährt hoch, Modell lädt …';
+    case 'Connecting':
+      return 'Verbinde mit Anthropic …';
+    case 'Ready':
+      return 'KI bereit';
+    default:
+      return status.message ?? 'KI nicht bereit';
+  }
+}

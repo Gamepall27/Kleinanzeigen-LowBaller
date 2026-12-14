@@ -11,11 +11,16 @@ export class AnalysisService {
     private readonly getTtlMinutes: () => Promise<number>,
   ) {}
 
-  async analyze(listings: ListingData[], force = false): Promise<AnalyzeResult> {
+  /**
+   * @param beforeFetch Runs once before anything is sent to the backend (not for cache hits), e.g. to wait until the
+   * server's AI is up.
+   */
+  async analyze(listings: ListingData[], force = false, beforeFetch?: () => Promise<unknown>): Promise<AnalyzeResult> {
     try {
       const unique = [...new Map(listings.map((listing) => [listing.listingId, listing])).values()];
       const cached = force ? new Map<string, ListingAnalysis>() : await this.cache.getMany(unique, await this.getTtlMinutes());
       const missing = unique.filter((listing) => !cached.has(listing.listingId));
+      if (missing.length > 0 && beforeFetch) await beforeFetch();
 
       const fetched = await Promise.all(missing.map((listing) => this.batcher.request(listing)));
       if (fetched.length > 0) {
