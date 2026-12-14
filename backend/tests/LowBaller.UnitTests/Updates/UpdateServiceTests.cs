@@ -11,7 +11,7 @@ namespace LowBaller.UnitTests.Updates;
 
 public sealed class UpdateServiceTests : IDisposable
 {
-    private const string Repo = "Gamepall27/Kleinanzeigen-LowBaller";
+    private const string Repo = UpdateOptions.Repository;
     private static readonly byte[] Setup = Encoding.UTF8.GetBytes("MZ fake setup");
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "lowballer-update-test-" + Guid.NewGuid().ToString("N"));
     private readonly FakeGitHub _github = new();
@@ -29,7 +29,7 @@ public sealed class UpdateServiceTests : IDisposable
     private UpdateService Service(string current = "0.1.0", bool canInstall = true, bool autoInstall = true) => new(
         new GitHubReleaseClient(new SingleClientFactory(_github)),
         _launcher,
-        new StaticOptions(new UpdateOptions { AutoInstall = autoInstall, Repository = Repo }),
+        new StaticOptions(new UpdateOptions { AutoInstall = autoInstall }),
         new UpdateEnvironment(canInstall, current),
         new UserSettingsStore(_directory, new SecretProtector()),
         _time,

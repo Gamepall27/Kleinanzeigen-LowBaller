@@ -9,5 +9,5 @@ public static class AppVersion
         (typeof(AppVersion).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev").Split('+')[0];
 
     /// <summary>Numeric version (0.2.0, without "-beta"), compared with the releases by the updater.</summary>
-    public static string Numeric { get; } = typeof(AppVersion).Assembly.GetName().Version?.ToString() ?? "0.0.0";
+    public static string Numeric { get; } = typeof(AppVersion).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{Math.Max(v.Build, 0)}" : "0.0.0";
 }

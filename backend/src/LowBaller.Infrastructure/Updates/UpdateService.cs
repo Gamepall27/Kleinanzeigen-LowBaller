@@ -160,7 +160,7 @@ public sealed class UpdateService : BackgroundService
             ReleaseInfo? latest;
             try
             {
-                latest = await _releases.GetLatestAsync(options.Repository, cancellationToken).ConfigureAwait(false);
+                latest = await _releases.GetLatestAsync(UpdateOptions.Repository, cancellationToken).ConfigureAwait(false);
             }
             catch (Exception exception) when (exception is HttpRequestException or JsonException or InvalidOperationException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
             {

@@ -11,8 +11,11 @@ public sealed class UpdateOptions
     /// <summary>Install a new version on its own (default). Off: only check and show "Update verfügbar".</summary>
     public bool AutoInstall { get; set; } = true;
 
-    /// <summary>GitHub repository (owner/name) whose releases are installed. Only the setup of that repository is used.</summary>
-    public string Repository { get; set; } = "Gamepall27/Kleinanzeigen-LowBaller";
+    /// <summary>
+    /// GitHub repository (owner/name) whose releases are installed. Fixed on purpose: the service runs as SYSTEM and
+    /// executes what it downloads, so no setting may point it at another repository.
+    /// </summary>
+    public const string Repository = "Gamepall27/Kleinanzeigen-LowBaller";
 
     public double CheckIntervalHours { get; set; } = 12;
 

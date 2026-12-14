@@ -90,6 +90,7 @@ const
 
 var
   UpdateMode: Boolean;
+  ServiceStopped: Boolean;
   WayPage: TInputOptionWizardPage;
   ServerAiPage: TInputOptionWizardPage;
   KeyPage: TInputQueryWizardPage;
@@ -308,7 +309,7 @@ function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   // Ein laufender Dienst (Update) hält die exe und Ollama fest; beim Stoppen beendet er auch sein Ollama.
   // "net stop" wartet, bis der Dienst wirklich beendet ist (sc stop kehrt sofort zurück).
-  RunHidden(ExpandConstant('{sys}\net.exe'), 'stop {#ServiceName}');
+  ServiceStopped := RunHidden(ExpandConstant('{sys}\net.exe'), 'stop {#ServiceName}') = 0;
   Sleep(2000);
   Result := '';
 end;
@@ -451,6 +452,14 @@ begin
       '2. Entwicklermodus einschalten' + #13#10 +
       '3. "Entpackte Erweiterung laden" und diesen Ordner wählen:' + #13#10 +
       '   ' + ExpandConstant('{app}\extension\chrome') + '  (Edge: ...\extension\edge)';
+end;
+
+procedure DeinitializeSetup();
+begin
+  // Abgebrochen oder fehlgeschlagen, nachdem der Dienst gestoppt wurde: den alten Dienst wieder starten, damit
+  // LowBaller weiterläuft (und der Updater es später erneut versuchen kann). Läuft er schon, tut das nichts.
+  if ServiceStopped then
+    RunHidden(ExpandConstant('{sys}\sc.exe'), 'start {#ServiceName}');
 end;
 
 procedure CurPageChanged(CurPageID: Integer);
