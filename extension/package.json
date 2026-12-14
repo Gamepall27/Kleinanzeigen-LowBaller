@@ -2,6 +2,7 @@
   "name": "lowballer-extension",
   "private": true,
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "description": "Kleinanzeigen LowBaller \u2013 Marktwert-Einsch\u00e4tzung direkt neben dem Angebotspreis",
   "type": "module",
   "scripts": {

@@ -10,6 +10,8 @@ Browser-Erweiterung für Google Chrome und Microsoft Edge für [kleinanzeigen.de
 
 *(Screenshots aus dem End-to-End-Test mit einer synthetischen Ergebnisseite.)*
 
+> **Inoffizielles Hobbyprojekt.** LowBaller steht in keiner Verbindung zu Kleinanzeigen (kleinanzeigen.de), eBay oder Anthropic und wird von diesen weder unterstützt noch geprüft. Marken gehören ihren jeweiligen Inhabern. Die angezeigten Marktwerte sind Schätzungen ohne Gewähr. Es gibt keinen öffentlich betriebenen Server: Wer die Erweiterung nutzt, betreibt das Backend selbst mit **eigenen** Zugangsdaten und ist selbst für die Einhaltung der Nutzungsbedingungen von Kleinanzeigen, der [eBay API License Agreement](https://developer.ebay.com/join/api-license-agreement) und ggf. der Anthropic-Bedingungen verantwortlich (siehe [Rechtliches](#rechtliches-und-datenschutz)).
+
 ## Funktionen in Phase 1
 
 - **Integration in Kleinanzeigen:** Suchergebnisse, Kategorieseiten, einzelne Anzeigen und nachgeladene Angebote (MutationObserver). Merkliste nach bestem Wissen über dieselben Selektoren (nicht verifiziert, da Login nötig).
@@ -51,7 +53,7 @@ Details und Begründungen: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Mit Docker (API + Redis):
 
 ```bash
-cp .env.example .env      # optional, Standardwerte funktionieren
+cp .env.example .env      # dann eigene Schlüssel eintragen (siehe „Echte Marktdaten einrichten“)
 docker compose up --build
 ```
 
@@ -61,6 +63,8 @@ Oder direkt mit .NET (In-Memory-Cache statt Redis):
 cd backend
 dotnet run --project src/LowBaller.Api
 ```
+
+Ohne mindestens eine Marktdatenquelle (eBay-Schlüssel oder `ANTHROPIC_API_KEY`) startet die API, liefert aber keine Schätzungen. Zum Ausprobieren ohne Schlüssel gibt es den Simulator (`MARKETDATA_MOCK_ENABLED=true` in der `.env` bzw. `MarketData__Mock__Enabled=true` bei `dotnet run`; Ergebnisse als „Simulierte Daten“ gekennzeichnet).
 
 Die API läuft dann unter `http://localhost:5080`. Prüfen: `http://localhost:5080/health` liefert `Healthy`, die OpenAPI-Beschreibung liegt unter `http://localhost:5080/openapi/v1.json`.
 
@@ -221,6 +225,16 @@ Zugangsdaten gehören ausschließlich in die Server-Konfiguration (Umgebungsvari
 
 Offene Fragen zu Nutzungsbedingungen, DSGVO, Chrome Web Store und Edge-Add-ons-Store sind in [docs/LEGAL_AND_PRIVACY.md](docs/LEGAL_AND_PRIVACY.md) dokumentiert. Es wird keine Konformität behauptet, die nicht geprüft wurde.
 
+Kurz für Nutzer und Forks:
+
+- **Eigene Schlüssel:** Das Repository enthält keine Zugangsdaten. Jeder braucht einen eigenen eBay-Developer-Account bzw. Anthropic-Key und hält sich an deren Bedingungen (u. a. Caching-Grenzen, Quellenangabe/Verlinkung, keine Weitergabe der Schlüssel).
+- **Datenfluss:** Bei einer Analyse schickt die Erweiterung Titel, Beschreibung, Preis und Anzeigendetails an das eingestellte Backend. Ist Claude konfiguriert, gehen diese Texte an die Anthropic API; mit Ollama bleiben sie auf dem eigenen Rechner. Die eigenen Felder für Verkäufername, Standort, Telefonnummer und Bilder werden nicht ausgelesen. Steht so etwas aber im Freitext der Beschreibung, geht es mit ans Backend und ggf. an Anthropic; eine Filterung findet derzeit nicht statt.
+- **Kleinanzeigen:** Die Erweiterung liest nur die gerade angezeigte Seite, standardmäßig erst nach Klick, und stellt keine zusätzlichen Anfragen an Kleinanzeigen. Ob die Nutzung mit den Kleinanzeigen-Nutzungsbedingungen vereinbar ist, ist nicht geprüft.
+
+## Sicherheit
+
+Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
+
 ## Lizenz
 
-Siehe [LICENSE](LICENSE).
+[Apache License 2.0](LICENSE). Verwendete Bibliotheken (u. a. React, ASP.NET Core, Anthropic SDK) stehen unter eigenen, freizügigen Lizenzen (MIT, Apache 2.0, BSD); sie werden über npm bzw. NuGet bezogen und sind nicht im Repository enthalten.
