@@ -75,6 +75,27 @@ public sealed class BundleDetectorTests
         Assert.Empty(BundleDetector.Split(title).Components);
     }
 
+    [Theory]
+    [InlineData("Samsung Galaxy S24+ 256GB + Galaxy Watch 6", "Samsung Galaxy S24+ 256GB", "Galaxy Watch 6")]
+    [InlineData("Galaxy Watch 6 + Galaxy S24+", "Galaxy Watch 6", "Galaxy S24+")]
+    [InlineData("PS5+Controller", "PS5", "Controller")]
+    [InlineData("PS5+ 2 Controller", "PS5", "Controller")]
+    public void A_plus_attached_to_a_model_is_not_a_separator(string title, string main, string part)
+    {
+        var split = BundleDetector.Split(title);
+
+        Assert.Equal(main, split.MainSegment);
+        Assert.Equal(part, Assert.Single(split.Components).Name);
+    }
+
+    [Theory]
+    [InlineData("Samsung Galaxy S24+ 256GB")]
+    [InlineData("Samsung Galaxy S24+256GB")]
+    public void A_plus_model_alone_is_no_bundle(string title)
+    {
+        Assert.Empty(BundleDetector.Split(title).Components);
+    }
+
     [Fact]
     public void Variant_editions_are_not_special_editions()
     {

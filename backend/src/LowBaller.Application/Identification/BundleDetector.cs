@@ -218,8 +218,12 @@ public static partial class BundleDetector
         return NumberWords.TryGetValue(TextNormalizer.Normalize(word), out var number) ? number : null;
     }
 
-    /// <summary>Commas are not separators: they mostly list specs ("i7, 16GB RAM, RTX 3060").</summary>
-    [GeneratedRegex(@"\s*(\+|&|\s(?:und|mit|inkl\.?|inklusive|incl\.?|plus|sowie|samt)\s)\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// Commas are not separators: they mostly list specs ("i7, 16GB RAM, RTX 3060"). A plus attached to a word belongs
+    /// to the model ("Galaxy S24+ 256GB"), unless another word is attached to it ("PS5+Controller") or a peripheral or
+    /// games follow ("PS5+ 2 Controller").
+    /// </summary>
+    [GeneratedRegex(@"\s*((?<![\p{L}\d])\+|\+(?=[\p{L}\d])(?!\d+\s*(?:GB|TB))|\+(?=\s+(?:\d{1,2}\s*x?\s*)?(?:Controller|Gamepads?|Joy-?Cons?|Lenkrad|Headset|Kamera|Ladestation|Dock|Tastatur|Maus|Spiele?|Games?)(?![\p{L}]))|&|\s(?:und|mit|inkl\.?|inklusive|incl\.?|plus|sowie|samt)\s)\s*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SeparatorRegex();
 
     [GeneratedRegex(@"(?<![\w.])\d{1,2}\s*x?\s*(?:Controller|Gamepads?|Joy-?Cons?|Spiele|Games)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
@@ -231,6 +235,6 @@ public static partial class BundleDetector
     [GeneratedRegex(@"^(?:x?(?<n>\d{1,2})x?|(?<n>\d{1,2})\s*stk\.?)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex QuantityRegex();
 
-    [GeneratedRegex(@"[\p{L}\p{N}][\p{L}\p{N}\-./]*", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[\p{L}\p{N}][\p{L}\p{N}\-./]*\+?", RegexOptions.CultureInvariant)]
     private static partial Regex WordRegex();
 }

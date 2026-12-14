@@ -279,4 +279,14 @@ public sealed class ProductIdentificationServiceTests
             Assert.Equal("Xbox Series Controller", component.SearchQuery);
         }
     }
+
+    [Fact]
+    public async Task A_plus_model_in_a_bundle_keeps_its_variant()
+    {
+        var result = await _service.IdentifyAsync(TestData.Listing("Samsung Galaxy S24+ 256GB + Galaxy Watch 6"), CancellationToken.None);
+
+        Assert.Equal("samsung-galaxy-s24-plus", result.CatalogId);
+        Assert.True(result.Confidence >= 0.6, $"confidence {result.Confidence}");
+        Assert.Equal("Galaxy Watch 6", Assert.Single(result.BundleComponents).Name);
+    }
 }

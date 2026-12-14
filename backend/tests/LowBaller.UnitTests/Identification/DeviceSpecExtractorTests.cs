@@ -223,6 +223,33 @@ public sealed class DeviceIdentificationTests
         Assert.Equal(first.Notes, second.Notes);
     }
 
+    [Theory]
+    [InlineData("RTX 3050", true)]
+    [InlineData("i5-12450H 16GB RAM", true)]
+    [InlineData("Gigabyte RTX 3050", true)]
+    [InlineData("Sapphire Pulse RX 6600", true)]
+    [InlineData("Samsung 16GB RAM", true)]
+    [InlineData("Lenovo ThinkPad i5-8250U", false)]
+    [InlineData("Lenovo i5-8250U", false)]
+    [InlineData("Laptop RTX 3050", false)]
+    [InlineData("iPhone 8 64GB", false)]
+    [InlineData("Samsung Galaxy Watch 6", false)]
+    public void Tells_configuration_parts_from_devices(string text, bool expected)
+    {
+        Assert.Equal(expected, DeviceSpecExtractor.IsSpecFragment(text));
+    }
+
+    [Fact]
+    public async Task A_second_computer_stays_a_part_of_the_bundle()
+    {
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(
+            TestData.Listing("MSI Katana Laptop i5-12450H + Lenovo ThinkPad i5-8250U"), CancellationToken.None);
+
+        Assert.Equal("MSI", result.Manufacturer);
+        Assert.Equal("Intel Core i5-12450H", result.Specs!.Cpu);
+        Assert.Equal("Lenovo ThinkPad i5-8250U", Assert.Single(result.BundleComponents).Name);
+    }
+
     private sealed class FakeEstimator : IComponentScoreEstimator
     {
         public List<string> Asked { get; } = [];

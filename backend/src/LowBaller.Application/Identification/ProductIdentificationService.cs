@@ -214,7 +214,7 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             Confidence = Math.Max(product.Confidence, line is not null ? 0.7 : brand is not null ? 0.6 : 0.5),
             Method = product.Method == IdentificationMethod.None ? IdentificationMethod.FreeText : product.Method,
             // "i5 + RTX 3050" are parts of the device, not further products of a combination offer.
-            BundleComponents = [.. product.BundleComponents.Where(component => !DeviceSpecExtractor.LooksLikeSpecList(component.Name))],
+            BundleComponents = [.. product.BundleComponents.Where(component => !DeviceSpecExtractor.IsSpecFragment(component.Name))],
             Notes =
             [
                 .. product.Notes,

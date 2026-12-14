@@ -175,12 +175,18 @@ public static partial class DeviceSpecExtractor
             return false;
         }
 
-        // "ROG Strix" and "TUF Gaming" are graphics cards, too; "ROG Strix G15" and "TUF Gaming F15" are laptops.
-        var namesComputerLine = description.ModelLine is { } line && !GraphicsCardLines.Contains(line);
-        return !namesComputerLine && specs.DisplayInches is null && !ComputerRegex().IsMatch(ComponentWordRegex().Replace(title, " "));
+        return specs.DisplayInches is null && !NamesComputer(title, description);
     }
 
-    private static readonly HashSet<string> GraphicsCardLines = new(StringComparer.OrdinalIgnoreCase) { "ROG Strix", "ROG", "TUF Gaming", "TUF", "Aorus", "Aero" };
+    /// <summary>
+    /// The text names a computer by model line or by a word like "Laptop". "ROG Strix" and "TUF Gaming" are graphics
+    /// cards, too; "ROG Strix G15" and "TUF Gaming F15" are laptops.
+    /// </summary>
+    private static bool NamesComputer(string text, DeviceDescription description) =>
+        (description.ModelLine is { } line && !GraphicsCardLines.Contains(line))
+        || ComputerRegex().IsMatch(ComponentWordRegex().Replace(text, " "));
+
+    private static readonly HashSet<string> GraphicsCardLines = new(StringComparer.OrdinalIgnoreCase) { "ROG Strix", "ROG", "TUF Gaming", "TUF", "Aorus", "Aero", "Pulse" };
 
     /// <summary>
     /// Search phrase that finds devices with similar components across brands: "Laptop RTX 3050 i5".
@@ -233,6 +239,32 @@ public static partial class DeviceSpecExtractor
         var description = Describe(text);
         return description.Specs.HasProcessorOrGraphics || description.Specs.RamGb is not null;
     }
+
+    /// <summary>
+    /// True for a part of a computer's configuration ("RTX 3050", "i5-12450H 16GB RAM", "Gigabyte RTX 3050"), false for
+    /// a device of its own that names its configuration ("Lenovo ThinkPad i5-8250U", "iPhone 8 64GB").
+    /// </summary>
+    public static bool IsSpecFragment(string? text)
+    {
+        if (!LooksLikeSpecList(text))
+        {
+            return false;
+        }
+
+        var description = Describe(text);
+        if (description.Specs.HasProcessorOrGraphics)
+        {
+            var namesComputer = NamesComputer(text!, description)
+                || (description.Brand is not (null or "Apple") && description.Specs.Cpu is not null);
+            return !namesComputer;
+        }
+
+        // Only an amount of memory: "16GB RAM" is a configuration, "iPhone 8 64GB" is not.
+        return RamRegex().IsMatch(text!)
+            || !TextNormalizer.Tokenize(BareGigabyteRegex().Replace(text!, " ")).Any(word => word.Any(char.IsLetter) && !MemoryWords.Contains(word));
+    }
+
+    private static readonly HashSet<string> MemoryWords = ["gb", "tb", "ssd", "hdd", "nvme", "speicher", "festplatte", "ddr"];
 
     private static (string? Brand, string? Line) FindBrandAndLine(string text)
     {
