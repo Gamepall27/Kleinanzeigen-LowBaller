@@ -90,7 +90,7 @@ public sealed partial class ComponentPerformanceIndex
             }
         }
 
-        return _estimates.GetValueOrDefault(EstimateKey(ComponentKind.Processor, name));
+        return _estimates.GetValueOrDefault(EstimateKey(ComponentKind.Processor, name, laptop: false));
     }
 
     /// <summary>Index of a graphics chip; laptop chips are slower than desktop chips of the same name.</summary>
@@ -107,7 +107,7 @@ public sealed partial class ComponentPerformanceIndex
             : null;
         return score is { } value
             ? new ComponentScore(ToIndex(value, tables.GraphicsReference, ReferenceGraphicsIndex), "Blender Open Data", false)
-            : _estimates.GetValueOrDefault(EstimateKey(ComponentKind.Graphics, name));
+            : _estimates.GetValueOrDefault(EstimateKey(ComponentKind.Graphics, name, laptop));
     }
 
     public ComponentScore? Find(ComponentKind kind, string name, bool laptop) =>
@@ -115,11 +115,12 @@ public sealed partial class ComponentPerformanceIndex
 
     /// <summary>The remembered estimate when <see cref="Find"/> relies on it, null when there is a benchmark.</summary>
     public ComponentScore? FindEstimate(ComponentKind kind, string name, bool laptop) =>
-        _estimates.TryGetValue(EstimateKey(kind, name), out var estimate) && ReferenceEquals(Find(kind, name, laptop), estimate) ? estimate : null;
+        _estimates.TryGetValue(EstimateKey(kind, name, laptop), out var estimate) && ReferenceEquals(Find(kind, name, laptop), estimate) ? estimate : null;
 
     /// <summary>Remembers an estimate for a component without benchmark (e.g. from the AI), for all later lookups.</summary>
-    public void AddEstimate(ComponentKind kind, string name, ComponentScore score) =>
-        _estimates[EstimateKey(kind, name)] = score with { IsEstimate = true };
+    /// <remarks>Graphics chips are remembered per form factor: a laptop chip is slower than its desktop namesake.</remarks>
+    public void AddEstimate(ComponentKind kind, string name, bool laptop, ComponentScore score) =>
+        _estimates[EstimateKey(kind, name, laptop)] = score with { IsEstimate = true };
 
     /// <summary>Benchmarked reference components with their index, to anchor estimates of unknown ones.</summary>
     public IReadOnlyList<(string Name, double Index)> References(ComponentKind kind)
@@ -145,7 +146,8 @@ public sealed partial class ComponentPerformanceIndex
         return string.Concat(text.Where(char.IsLetterOrDigit));
     }
 
-    private static string EstimateKey(ComponentKind kind, string name) => $"{kind}:{Key(name)}";
+    private static string EstimateKey(ComponentKind kind, string name, bool laptop) =>
+        kind == ComponentKind.Graphics ? $"{kind}:{Key(name)}:{(laptop ? "laptop" : "desktop")}" : $"{kind}:{Key(name)}";
 
     private static double ToIndex(double score, double reference, double referenceIndex) =>
         referenceIndex * Math.Pow(score / reference, Compression);

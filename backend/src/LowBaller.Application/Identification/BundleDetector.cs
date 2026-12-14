@@ -119,6 +119,31 @@ public static partial class BundleDetector
         return new BundleSplit(main, edition, components);
     }
 
+    /// <summary>
+    /// Separates the text about the main product from further computers of the offer. In "MSI Modern i5-12450H + 16GB RAM
+    /// + Lenovo Legion i7-12700H mit RTX 3060" everything from the Lenovo on describes the other device; bare
+    /// configuration parts before it belong to the main product.
+    /// </summary>
+    /// <returns>The other computers' text is null when the title names none after the main part.</returns>
+    public static (string Main, string? OtherComputers) SplitComputers(string title)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        foreach (Match separator in SeparatorRegex().Matches(title))
+        {
+            // After "mit"/"inkl." the main product is described further ("Laptop mit RTX 3060").
+            var next = separator.NextMatch();
+            var start = separator.Index + separator.Length;
+            var segment = title[start..(next.Success ? next.Index : title.Length)];
+            if (separator.Index > 0 && !WeakSeparators.Contains(TextNormalizer.Normalize(separator.Groups[1].Value))
+                && DeviceSpecExtractor.DescribesComputer(segment) && !DeviceSpecExtractor.IsSpecFragment(segment))
+            {
+                return (title[..separator.Index], title[start..]);
+            }
+        }
+
+        return (title, null);
+    }
+
     /// <summary>Describes a single title part; null for minor extras and specs ("OVP", "128GB").</summary>
     public static BundleComponent? DescribePart(string segment) => Classify(segment, segment, out _);
 

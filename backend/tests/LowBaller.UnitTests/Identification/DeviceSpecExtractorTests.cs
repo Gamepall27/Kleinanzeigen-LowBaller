@@ -125,11 +125,15 @@ public sealed class ComponentPerformanceIndexTests
         var index = new ComponentPerformanceIndex(TestBlenderData());
         Assert.Null(index.Graphics("NVIDIA GeForce GT 630M", laptop: true));
 
-        index.AddEstimate(ComponentKind.Graphics, "NVIDIA GeForce GT 630M", new ComponentScore(9, "KI-Schätzung", false));
+        index.AddEstimate(ComponentKind.Graphics, "NVIDIA GeForce GT 630M", laptop: true, new ComponentScore(9, "KI-Schätzung", false));
 
         var score = index.Graphics("NVIDIA GeForce GT 630M", laptop: true)!;
         Assert.True(score.IsEstimate);
         Assert.Equal(9, score.Index);
+
+        // A desktop needs an estimate of its own.
+        Assert.Null(index.Graphics("NVIDIA GeForce GT 630M", laptop: false));
+        Assert.Null(index.FindEstimate(ComponentKind.Graphics, "NVIDIA GeForce GT 630M", laptop: false));
     }
 
     [Fact]
@@ -248,6 +252,32 @@ public sealed class DeviceIdentificationTests
         Assert.Equal("MSI", result.Manufacturer);
         Assert.Equal("Intel Core i5-12450H", result.Specs!.Cpu);
         Assert.Equal("Lenovo ThinkPad i5-8250U", Assert.Single(result.BundleComponents).Name);
+    }
+
+    [Theory]
+    [InlineData("MSI Modern Laptop i5-12450H + Lenovo Legion Laptop i7-12700H RTX 3060", null, null)]
+    [InlineData("MSI Modern Laptop i5-12450H + Lenovo Legion Laptop i7-12700H RTX 3060", "Der Lenovo hat eine RTX 3060.", null)]
+    [InlineData("MSI Modern Laptop i5-12450H + Lenovo Legion Laptop mit i7-12700H und RTX 3060", null, null)]
+    [InlineData("MSI Katana i5-12450H + RTX 3050 + Lenovo Legion Laptop i7-12700H RTX 3060", null, "NVIDIA GeForce RTX 3050")]
+    [InlineData("MSI Katana Laptop i5-12450H + RTX 3050", null, "NVIDIA GeForce RTX 3050")]
+    public async Task Another_computer_of_the_offer_does_not_lend_its_components(string title, string? description, string? expectedGpu)
+    {
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(TestData.Listing(title, description), CancellationToken.None);
+
+        Assert.Equal("MSI", result.Manufacturer);
+        Assert.Equal("Intel Core i5-12450H", result.Specs!.Cpu);
+        Assert.Equal(expectedGpu, result.Specs.Gpu);
+    }
+
+    [Fact]
+    public async Task A_computer_in_a_further_part_does_not_turn_the_main_product_into_a_computer()
+    {
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(
+            TestData.Listing("Dyson V11 Absolute + MSI Katana Laptop i5-12450H RTX 3050"), CancellationToken.None);
+
+        Assert.Null(result.Specs);
+        Assert.StartsWith("Dyson V11", result.SearchQuery, StringComparison.Ordinal);
+        Assert.StartsWith("MSI Katana", Assert.Single(result.BundleComponents).Name, StringComparison.Ordinal);
     }
 
     private sealed class FakeEstimator : IComponentScoreEstimator

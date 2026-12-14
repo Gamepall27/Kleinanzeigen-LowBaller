@@ -198,6 +198,9 @@ public sealed class ListingAnalysisService(
         };
     }
 
+    /// <summary>Further parts of one offer that are valued with a search of their own.</summary>
+    private const int MaxValuedBundleComponents = 8;
+
     /// <summary>
     /// Values every further part of a combination offer on its own and adds the values to the main product's.
     /// Parts that cannot be valued (vague "Spiele", no data) are listed with a reason and lower the confidence,
@@ -226,9 +229,19 @@ public sealed class ListingAnalysisService(
             },
         };
 
-        var parts = await Task.WhenAll(product.BundleComponents.Take(8)
+        var parts = await Task.WhenAll(product.BundleComponents.Take(MaxValuedBundleComponents)
             .Select(component => ValuateBundleComponentAsync(product, component, cancellationToken))).ConfigureAwait(false);
         items.AddRange(parts.Select(part => part.Item));
+
+        // Every part costs a search. Parts beyond the limit are listed without a value, so the total is not taken as complete.
+        items.AddRange(product.BundleComponents.Skip(MaxValuedBundleComponents).Select(component => new BundleItemValuation
+        {
+            Name = component.Name,
+            Quantity = component.Quantity,
+            Kind = component.Kind.ToString(),
+            SearchQuery = component.SearchQuery,
+            Note = $"Nicht bewertet: höchstens {MaxValuedBundleComponents} weitere Teile pro Anzeige",
+        }));
 
         var valued = items.Where(item => item.TotalValue is not null).ToList();
         var total = valued.Sum(item => item.TotalValue!.Value);

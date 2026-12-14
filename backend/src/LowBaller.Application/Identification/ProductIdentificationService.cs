@@ -142,7 +142,7 @@ public sealed class ProductIdentificationService : IProductIdentificationService
                 continue;
             }
 
-            _performanceIndex.AddEstimate(kind, name, estimate);
+            _performanceIndex.AddEstimate(kind, name, laptop, estimate);
             notes.Add(EstimateNote(name, estimate));
         }
 
@@ -171,8 +171,36 @@ public sealed class ProductIdentificationService : IProductIdentificationService
             return product;
         }
 
-        var title = DeviceSpecExtractor.Describe(listing.Title, index: index);
+        // "MSI Modern i5-12450H + Lenovo Legion i7-12700H RTX 3060": the second computer is a part of its own, its
+        // components must not end up in the configuration of the first one.
+        var (mainTitle, otherComputers) = BundleDetector.SplitComputers(listing.Title);
+        if (otherComputers is not null && !DeviceSpecExtractor.DescribesComputer(mainTitle))
+        {
+            if (product.Category != ProductCategory.Laptop)
+            {
+                // "Dyson V11 + MSI Katana i5 RTX 3050": the main product is no computer.
+                return product;
+            }
+
+            (mainTitle, otherComputers) = (listing.Title, null);
+        }
+
+        var title = DeviceSpecExtractor.Describe(mainTitle, index: index);
         var details = DeviceSpecExtractor.Describe($"{listing.Description} {string.Join(' ', listing.Attributes.Values)}", index: index);
+        if (otherComputers is not null)
+        {
+            // The description may repeat the other computer's components.
+            var other = DeviceSpecExtractor.Describe(otherComputers, index: index).Specs;
+            details = details with
+            {
+                Specs = details.Specs with
+                {
+                    Cpu = details.Specs.Cpu == other.Cpu ? null : details.Specs.Cpu,
+                    Gpu = details.Specs.Gpu == other.Gpu ? null : details.Specs.Gpu,
+                },
+            };
+        }
+
         var mergedSpecs = DeviceSpecExtractor.Merge(title.Specs, details.Specs);
         if (!mergedSpecs.HasProcessorOrGraphics)
         {

@@ -264,6 +264,14 @@ public static partial class DeviceSpecExtractor
             || !TextNormalizer.Tokenize(BareGigabyteRegex().Replace(text!, " ")).Any(word => word.Any(char.IsLetter) && !MemoryWords.Contains(word));
     }
 
+    /// <summary>True when a text names a computer or at least a processor or graphics chip.</summary>
+    public static bool DescribesComputer(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var description = Describe(text);
+        return description.Specs.HasProcessorOrGraphics || NamesComputer(text, description);
+    }
+
     private static readonly HashSet<string> MemoryWords = ["gb", "tb", "ssd", "hdd", "nvme", "speicher", "festplatte", "ddr"];
 
     private static (string? Brand, string? Line) FindBrandAndLine(string text)

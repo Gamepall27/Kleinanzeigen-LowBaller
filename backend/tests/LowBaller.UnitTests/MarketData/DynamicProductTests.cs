@@ -259,6 +259,26 @@ public sealed class DynamicProductTests
     }
 
     [Fact]
+    public async Task Parts_beyond_the_valuation_limit_are_reported_as_not_valued()
+    {
+        string[] games = ["Halo Infinite", "Forza Horizon", "Elden Ring", "Dark Souls", "Gears Tactics", "Hades Rogue", "Doom Eternal", "Cuphead Deluxe", "Starfield Premium", "Diablo Four"];
+        var provider = new FakeTextProvider(
+        [
+            .. Enumerable.Range(0, 8).Select(i => Comparable($"Microsoft Xbox Series X Konsole {i}", 350 + i)),
+            .. games.SelectMany((game, g) => Enumerable.Range(0, 8).Select(i => Comparable($"{game} {i}", 1000 + (g * 20) + i))),
+        ]);
+
+        var result = await CreateAnalysis(provider).AnalyzeAsync(
+            TestData.Listing("Xbox Series X + " + string.Join(" + ", games), price: 550), CancellationToken.None);
+
+        Assert.Equal(AnalysisStatus.Analyzed, result.Status);
+        Assert.Equal(1 + games.Length, result.Bundle.Count);
+        Assert.All(result.Bundle.Take(9), item => Assert.NotNull(item.TotalValue));
+        Assert.All(result.Bundle.Skip(9), item => Assert.Null(item.TotalValue));
+        Assert.Contains(result.Valuation!.ValuationWarnings, warning => warning.Contains("Nicht bewertet: Starfield Premium, Diablo Four", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Classifier_treats_accessory_words_of_an_accessory_search_as_the_product()
     {
         var query = Query("Sony PS5 Controller", "Sony") with { IsAccessory = true };
