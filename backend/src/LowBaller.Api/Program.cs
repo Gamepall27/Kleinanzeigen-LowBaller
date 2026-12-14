@@ -63,6 +63,10 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
 }));
 
 builder.Services.AddLowBallerApplication(builder.Configuration);
+// Automatic updates from the GitHub releases: only the Windows service installed by the setup updates itself.
+builder.Services.AddSingleton(new LowBaller.Infrastructure.Updates.UpdateEnvironment(
+    CanInstall: OperatingSystem.IsWindows() && WindowsServiceHelpers.IsWindowsService(),
+    CurrentVersion: AppVersion.Numeric));
 builder.Services.AddLowBallerInfrastructure(builder.Configuration);
 
 var app = builder.Build();

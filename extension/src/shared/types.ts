@@ -218,3 +218,29 @@ export function describeAiState(status: AiStatus): string {
       return status.message ?? 'KI nicht bereit';
   }
 }
+
+export type UpdateState = 'Disabled' | 'Idle' | 'Checking' | 'UpToDate' | 'Available' | 'Downloading' | 'Installing' | 'Error';
+
+/** Automatic updates of the Windows installation (LowBaller service on this PC). */
+export interface UpdateStatus {
+  state: UpdateState;
+  currentVersion: string;
+  latestVersion?: string | null;
+  releaseUrl?: string | null;
+  autoInstall: boolean;
+  canInstall: boolean;
+  lastChecked?: string | null;
+  progress?: number | null;
+  message?: string | null;
+  canChangeSettings: boolean;
+}
+
+/** What the popup shows about updates. */
+export interface UpdateInfo {
+  /** Version of the running extension. */
+  extensionVersion: string;
+  /** The LowBaller service on this PC answers and can update itself. */
+  service: UpdateStatus | null;
+  /** Without a local service (KI-Server mode): newest release on GitHub, for a download link. */
+  latestRelease: { version: string; url: string } | null;
+}

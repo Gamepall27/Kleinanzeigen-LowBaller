@@ -1,4 +1,4 @@
-import type { AiStatus, AnalyzeListingsResponse, BackendAiMode, ListingData } from '../shared/types';
+import type { AiStatus, AnalyzeListingsResponse, BackendAiMode, ListingData, UpdateStatus } from '../shared/types';
 
 export class ApiError extends Error {
   constructor(
@@ -82,6 +82,20 @@ export class ApiClient {
   /** Only accepted by the LowBaller service on this PC. The key is sent once and never stored in the extension. */
   async updateAiSettings(body: { mode?: BackendAiMode; anthropicApiKey?: string; removeAnthropicApiKey?: boolean }): Promise<AiStatus> {
     return this.request('/api/v1/ai/settings', { method: 'PUT', body: JSON.stringify(body) });
+  }
+
+  async updateStatus(): Promise<UpdateStatus> {
+    return this.request('/api/v1/updates/status', { method: 'GET' });
+  }
+
+  /** Only accepted by the LowBaller service on this PC. */
+  async installUpdate(): Promise<UpdateStatus> {
+    return this.request('/api/v1/updates/install', { method: 'POST' });
+  }
+
+  /** Only accepted by the LowBaller service on this PC. */
+  async setAutoUpdate(autoInstall: boolean): Promise<UpdateStatus> {
+    return this.request('/api/v1/updates/settings', { method: 'PUT', body: JSON.stringify({ autoInstall }) });
   }
 
   private async request<T>(path: string, init: RequestInit): Promise<T> {

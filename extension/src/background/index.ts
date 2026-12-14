@@ -1,4 +1,4 @@
-import type { AiStatusResult, AnalyzeResult, ClearCacheResult, HealthResult, ProgressMessage, RequestMessage } from '../shared/messages';
+import type { AiStatusResult, AnalyzeResult, ClearCacheResult, HealthResult, ProgressMessage, RequestMessage, UpdateInfoResult } from '../shared/messages';
 import { effectiveBackendUrl, loadSettings, saveSettings, validateBackendUrl, type Settings } from '../shared/settings';
 import type { AiStatus } from '../shared/types';
 import { AiReadiness } from './aiReadiness';
@@ -6,6 +6,7 @@ import { AnalysisCache, chromeLocalStorage } from './analysisCache';
 import { AnalysisService } from './analysisService';
 import { ApiClient } from './apiClient';
 import { RequestBatcher } from './batcher';
+import { chromeUpdaterDeps, latestRelease, reloadIfFilesChanged } from './updater';
 
 /**
  * Background service worker: the only component that talks to the backend.
@@ -95,6 +96,34 @@ async function setAiConnection(message: Extract<RequestMessage, { type: 'setAiCo
   }
 }
 
+/** Update status for the popup: the local service updates itself; without one, the newest release is linked. */
+async function updateInfo(): Promise<UpdateInfoResult> {
+  await refreshSettings();
+  const extensionVersion = chrome.runtime.getManifest().version;
+  try {
+    const service = await localClient.updateStatus();
+    return { ok: true, info: { extensionVersion, service, latestRelease: null } };
+  } catch {
+    return { ok: true, info: { extensionVersion, service: null, latestRelease: await latestRelease() } };
+  }
+}
+
+async function changeUpdates(action: () => Promise<unknown>): Promise<UpdateInfoResult> {
+  try {
+    await action();
+    return await updateInfo();
+  } catch (error) {
+    return { ok: false, error: errorText(error) };
+  }
+}
+
+/** After an update the files on disk are new: reload them (checked every 10 minutes and when the popup opens). */
+const UPDATE_ALARM = 'lowballer-reload-check';
+void chrome.alarms?.create(UPDATE_ALARM, { periodInMinutes: 10 });
+chrome.alarms?.onAlarm.addListener((alarm) => {
+  if (alarm.name === UPDATE_ALARM) void reloadIfFilesChanged(chromeUpdaterDeps);
+});
+
 /** First start: take over the mode of the local LowBaller service, or ask for a server address. */
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason !== 'install') return;
@@ -135,6 +164,18 @@ chrome.runtime.onMessage.addListener((message: RequestMessage, sender, sendRespo
       return true;
     case 'setAiConnection':
       void setAiConnection(message).then(sendResponse);
+      return true;
+    case 'updateInfo':
+      void updateInfo().then((result) => {
+        sendResponse(result);
+        void reloadIfFilesChanged(chromeUpdaterDeps);
+      });
+      return true;
+    case 'installUpdate':
+      void changeUpdates(() => localClient.installUpdate()).then(sendResponse);
+      return true;
+    case 'setAutoUpdate':
+      void changeUpdates(() => localClient.setAutoUpdate(message.autoInstall)).then(sendResponse);
       return true;
     default:
       return false;

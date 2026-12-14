@@ -9,6 +9,10 @@
 ; Gebaut von .github/workflows/installer.yml. Lokal:
 ;   ISCC.exe /DAppVersion=0.2.0 /DPublishDir=..\backend\publish /DChromeDir=..\extension\dist-chrome /DEdgeDir=..\extension\dist-edge LowBaller.iss
 ;
+; Update-Modus (/UPDATE=1, vom LowBaller-Dienst mit /VERYSILENT gestartet, siehe UpdateService): der beim ersten Setup
+; gewählte Weg wird aus der Registry übernommen, Einstellungen, Keys, Modell und Tailscale-Freigabe bleiben, nur die
+; Dateien werden ersetzt und der Dienst neu gestartet. Im stillen Modus darf kein Dialog warten (niemand sieht ihn).
+;
 ; Geheimnisse (Anthropic-Key, eBay-Secret) gehen nie über die Kommandozeile: das Setup schreibt sie in eine Datei im
 ; Setup-Temp-Ordner, "LowBaller.Api.exe configure" liest, verschlüsselt (DPAPI) und löscht sie.
 
@@ -85,6 +89,7 @@ const
   WayREMOTE = 3;
 
 var
+  UpdateMode: Boolean;
   WayPage: TInputOptionWizardPage;
   ServerAiPage: TInputOptionWizardPage;
   KeyPage: TInputQueryWizardPage;
@@ -96,6 +101,17 @@ var
 
 function GetPhysicallyInstalledSystemMemory(var TotalMemoryInKilobytes: Int64): Integer;
   external 'GetPhysicallyInstalledSystemMemory@kernel32.dll stdcall';
+
+function IsUpdate(): Boolean;
+begin
+  Result := UpdateMode;
+end;
+
+function InitializeSetup(): Boolean;
+begin
+  UpdateMode := ExpandConstant('{param:UPDATE|0}') = '1';
+  Result := True;
+end;
 
 function Way(): Integer;
 begin
@@ -161,14 +177,15 @@ begin
   WayPage.Add('Erweiterung mit lokaler KI (Qwen läuft auf diesem PC, kostenlos, braucht etwa 8 GB RAM)');
   WayPage.Add('Erweiterung mit meinem Anthropic-API-Key (Claude, kostet pro Anfrage)');
   WayPage.Add('Erweiterung mit einem anderen LowBaller-KI-Server in meinem Netzwerk');
-  WayPage.SelectedValueIndex := WayLOCAL;
+  // Erneutes Setup und Update: den zuletzt gewählten Weg vorschlagen bzw. übernehmen.
+  WayPage.SelectedValueIndex := StrToIntDef(GetPreviousData('Way', IntToStr(WayLOCAL)), WayLOCAL);
 
   ServerAiPage := CreateInputOptionPage(WayPage.ID,
     'Welche KI soll der Server benutzen?', '',
     'Die anderen Geräte nutzen die KI dieses Servers.', True, False);
   ServerAiPage.Add('Lokale KI (Qwen auf diesem PC, kostenlos)');
   ServerAiPage.Add('Claude mit meinem Anthropic-API-Key');
-  ServerAiPage.SelectedValueIndex := 0;
+  ServerAiPage.SelectedValueIndex := StrToIntDef(GetPreviousData('ServerAi', '0'), 0);
 
   KeyPage := CreateInputQueryPage(ServerAiPage.ID,
     'Anthropic-API-Key', 'Der Key wird verschlüsselt auf diesem PC gespeichert, nur der LowBaller-Dienst kann ihn lesen.',
@@ -189,9 +206,22 @@ begin
   DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), 'Ollama (Laufzeit für die lokale KI) wird heruntergeladen …', @OnDownloadProgress);
 end;
 
+procedure RegisterPreviousData(PreviousDataKey: Integer);
+begin
+  SetPreviousData(PreviousDataKey, 'Way', IntToStr(Way()));
+  SetPreviousData(PreviousDataKey, 'ServerAi', IntToStr(ServerAiPage.SelectedValueIndex));
+end;
+
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
+  // Update: keine Fragen, alles bleibt wie eingerichtet.
+  if IsUpdate() and ((PageID = WayPage.ID) or (PageID = ServerAiPage.ID) or (PageID = KeyPage.ID) or
+     (PageID = EbayPage.ID) or (PageID = RemotePage.ID) or (PageID = wpLicense)) then
+  begin
+    Result := True;
+    Exit;
+  end;
   if PageID = ServerAiPage.ID then Result := Way() <> WaySERVER
   else if PageID = KeyPage.ID then Result := not UsesAnthropic()
   else if PageID = EbayPage.ID then Result := not NeedsService()
@@ -204,6 +234,18 @@ var
   Address: String;
 begin
   Result := True;
+  if IsUpdate() then
+  begin
+    if CurPageID <> wpReady then Exit;
+    // Ohne gespeicherten Weg (Installation von vor dem Auto-Update) weiß das Update nicht, was zu tun ist.
+    // Im stillen Modus beendet sich das Setup dann, ohne etwas zu ändern.
+    if GetPreviousData('Way', '') = '' then
+    begin
+      Log('Update-Modus, aber keine Installation mit gespeichertem Weg gefunden. Abbruch.');
+      Result := False;
+      Exit;
+    end;
+  end;
 
   if (CurPageID = WayPage.ID) and (Way() = WayLOCAL) then
   begin
@@ -265,8 +307,9 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   // Ein laufender Dienst (Update) hält die exe und Ollama fest; beim Stoppen beendet er auch sein Ollama.
-  RunHidden(ExpandConstant('{sys}\sc.exe'), 'stop {#ServiceName}');
-  Sleep(3000);
+  // "net stop" wartet, bis der Dienst wirklich beendet ist (sc stop kehrt sofort zurück).
+  RunHidden(ExpandConstant('{sys}\net.exe'), 'stop {#ServiceName}');
+  Sleep(2000);
   Result := '';
 end;
 
@@ -292,7 +335,7 @@ begin
 
   Code := RunHidden(ExpandConstant('{app}\LowBaller.Api.exe'), Params);
   if Code <> 0 then
-    MsgBox('Die Einstellungen konnten nicht gespeichert werden (Code ' + IntToStr(Code) + ').', mbError, MB_OK);
+    SuppressibleMsgBox('Die Einstellungen konnten nicht gespeichert werden (Code ' + IntToStr(Code) + ').', mbError, MB_OK, IDOK);
 
   // Einstellungen und verschlüsselte Keys: nur Administratoren und der Dienst (SYSTEM).
   RunHidden(ExpandConstant('{sys}\icacls.exe'), '"' + DataDir() + '" /inheritance:r /grant:r *S-1-5-32-544:(OI)(CI)F *S-1-5-18:(OI)(CI)F');
@@ -308,7 +351,7 @@ begin
   Code := RunHidden(PowerShell(), '-NoProfile -ExecutionPolicy Bypass -Command "Expand-Archive -LiteralPath ''' +
     ExpandConstant('{app}\setup\ollama-windows-amd64.zip') + ''' -DestinationPath ''' + ExpandConstant('{app}\ollama') + ''' -Force"');
   if Code <> 0 then
-    MsgBox('Ollama konnte nicht entpackt werden (Code ' + IntToStr(Code) + ').', mbError, MB_OK);
+    SuppressibleMsgBox('Ollama konnte nicht entpackt werden (Code ' + IntToStr(Code) + ').', mbError, MB_OK, IDOK);
 end;
 
 procedure PullModel();
@@ -332,7 +375,7 @@ begin
   RunHidden(Sc, 'description {#ServiceName} "Erkennt Produkte und schätzt Marktwerte für die LowBaller-Erweiterung."');
   RunHidden(Sc, 'failure {#ServiceName} reset= 86400 actions= restart/5000/restart/30000/restart/60000');
   if RunHidden(Sc, 'start {#ServiceName}') <> 0 then
-    MsgBox('Der LowBaller-Dienst konnte nicht gestartet werden. Details stehen in der Ereignisanzeige (Anwendung).', mbError, MB_OK);
+    SuppressibleMsgBox('Der LowBaller-Dienst konnte nicht gestartet werden. Details stehen in der Ereignisanzeige (Anwendung).', mbError, MB_OK, IDOK);
 end;
 
 procedure ShareInTailnet();
@@ -365,6 +408,14 @@ var
   Address: String;
 begin
   if CurStep <> ssPostInstall then Exit;
+
+  if IsUpdate() then
+  begin
+    // Einstellungen, Keys, Modell und Tailscale-Freigabe bleiben; nur Ollama nachholen, falls es fehlt.
+    if NeedsOllama() then InstallOllama();
+    if NeedsService() then InstallService();
+    Exit;
+  end;
 
   if NeedsOllama() then
   begin

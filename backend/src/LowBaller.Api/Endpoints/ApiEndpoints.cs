@@ -35,6 +35,7 @@ public static class ApiEndpoints
             .Produces<MetaResponse>();
 
         api.MapAiEndpoints();
+        api.MapUpdateEndpoints();
 
         return app;
     }
@@ -81,9 +82,8 @@ public static class ApiEndpoints
 
     private static MetaResponse GetMeta(IEnumerable<IMarketDataProvider> providers, IProductCatalog catalog, IProductExtractionAiProvider aiProvider)
     {
-        var version = typeof(ApiEndpoints).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "dev";
         return new MetaResponse(
-            version.Split('+')[0],
+            AppVersion.Current,
             providers.Select(p => new ProviderInfo(p.Name, p.IsEnabled, p.IsSimulated)).ToArray(),
             catalog.Products.Count,
             catalog.Products.Select(p => p.Category).Distinct().Order().ToArray(),

@@ -47,6 +47,17 @@ cpSync(distDir, outDir, { recursive: true, filter: (src) => !src.endsWith('.map'
 
 const manifestPath = join(outDir, 'manifest.json');
 const manifest = TARGETS[target].manifest(JSON.parse(readFileSync(manifestPath, 'utf8')));
+// Release build (CI on a tag): the version of the tag, so the extension sees after an update that it must reload.
+const version = process.env.LOWBALLER_VERSION?.trim();
+if (version) {
+  if (!/^\d+(\.\d+){1,3}$/.test(version)) {
+    console.error(`LOWBALLER_VERSION must look like 0.2.0, got "${version}".`);
+    process.exit(1);
+  }
+  manifest.version = version;
+  const name = process.env.LOWBALLER_VERSION_NAME?.trim();
+  if (name && name !== version) manifest.version_name = name;
+}
 writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
 const files = listFiles(outDir).sort();
