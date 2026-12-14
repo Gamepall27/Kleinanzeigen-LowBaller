@@ -1,0 +1,115 @@
+name: Windows-Setup
+
+# Baut LowBaller-Setup-<version>.exe: eigenständiger Dienst (.NET muss nicht installiert sein), Erweiterung für
+# Chrome und Edge, Inno-Setup-Assistent. Bei einem Tag v* wird die exe an das GitHub-Release gehängt.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'installer/**'
+      - 'backend/**'
+      - 'extension/**'
+      - '.github/workflows/installer.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  setup:
+    name: LowBaller-Setup.exe
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $manifest = Get-Content extension/public/manifest.json | ConvertFrom-Json
+          $version = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}'.TrimStart('v') } else { $manifest.version }
+          "value=$version" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Dienst veröffentlichen (win-x64, eigenständig, eine Datei)
+        working-directory: backend
+        run: >
+          dotnet publish src/LowBaller.Api -c Release -r win-x64 --self-contained
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+          -p:DebugType=none -p:GenerateDocumentationFile=false -o publish
+
+      - name: Dienst-Selbsttest (configure)
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'lowballer-config'
+          Set-Content -Path "$env:RUNNER_TEMP\k.txt" -Value 'sk-ant-ci-0123456789abcdef'
+          backend\publish\LowBaller.Api.exe configure --data-dir $dir --mode anthropic --anthropic-key-file "$env:RUNNER_TEMP\k.txt" --show
+          if ($LASTEXITCODE -ne 0) { throw "configure failed" }
+          if (Test-Path "$env:RUNNER_TEMP\k.txt") { throw "key file was not deleted" }
+          $json = Get-Content "$dir\settings.json" -Raw
+          if ($json -match 'sk-ant-ci') { throw "key stored in plain text" }
+          if ($json -notmatch 'dpapi:') { throw "key not protected with DPAPI" }
+
+      - name: Dienst-Selbsttest (Start + Status)
+        shell: pwsh
+        run: |
+          $env:LOWBALLER_DATA_DIR = Join-Path $env:RUNNER_TEMP 'lowballer-run'
+          $p = Start-Process backend\publish\LowBaller.Api.exe -ArgumentList '--urls','http://127.0.0.1:5080' -PassThru -WorkingDirectory backend\publish
+          try {
+            $status = $null
+            for ($i = 0; $i -lt 40 -and -not $status; $i++) {
+              Start-Sleep -Milliseconds 500
+              try { $status = Invoke-RestMethod http://127.0.0.1:5080/api/v1/ai/status } catch { }
+            }
+            if (-not $status) { throw "service did not answer" }
+            $status | ConvertTo-Json
+          } finally { Stop-Process -Id $p.Id -Force }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - name: Erweiterung bauen
+        working-directory: extension
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          npm ci
+          npm run build:fast
+          node scripts/package.mjs chrome
+          node scripts/package.mjs edge
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /Qp "/DAppVersion=${{ steps.version.outputs.value }}" /DPublishDir=..\backend\publish /DChromeDir=..\extension\dist-chrome /DEdgeDir=..\extension\dist-edge installer\LowBaller.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - uses: actions/upload-artifact@v4
+        # Artefakte sind Komfort, kein Testergebnis: ein volles Speicherkontingent soll die CI nicht rot machen.
+        continue-on-error: true
+        with:
+          name: LowBaller-Setup-${{ steps.version.outputs.value }}
+          path: installer/Output/*.exe
+          retention-days: 14
+
+      - name: An das Release hängen
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release view ${{ github.ref_name }} 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create ${{ github.ref_name }} --title "LowBaller ${{ github.ref_name }}" --generate-notes }
+          gh release upload ${{ github.ref_name }} (Get-ChildItem installer/Output/*.exe).FullName --clobber

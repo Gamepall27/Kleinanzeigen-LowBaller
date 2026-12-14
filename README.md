@@ -137,6 +137,12 @@ In der Erweiterung auf jedem Rechner unter **Einstellungen → Backend-URL** `ht
 
 Modellwahl: Auf einer Laptop-GPU mit 4 GB VRAM braucht `qwen3.5:4b` etwa 10–20 Sekunden pro Erkennung, `qwen3.5:9b` 20–50 Sekunden ohne bessere Ergebnisse. Mit mehr VRAM lohnt `OLLAMA_MODEL=qwen3.5:9b`. Erkennungen werden 3 Tage pro Anzeigentext gecacht.
 
+## Windows-Setup
+
+Für Windows gibt es `LowBaller-Setup.exe` (unter Releases bzw. als Artefakt des Workflows „Windows-Setup“). Es fragt zuerst, wie LowBaller genutzt werden soll: als KI-Server für andere Geräte (über Tailscale), mit lokaler KI (Qwen), mit eigenem Anthropic-Key oder nur als Erweiterung mit einem anderen LowBaller-Server. Details in [installer/README.md](installer/README.md).
+
+In der Erweiterung lässt sich die KI jederzeit im Popup umschalten: **Lokale KI** (startet beim ersten Marktwert-Check, die Badges zeigen solange „KI fährt hoch, Modell lädt …“), **Anthropic** (Key wird nur im Dienst auf diesem PC verschlüsselt gespeichert) oder **KI-Server** (Adresse eines LowBaller-Servers im Netzwerk).
+
 ## KI-Modus umschalten
 
 Das Backend kennt drei KI-Modi (`Ai__Mode`), die sich zur Laufzeit umschalten lassen, ohne Neustart:

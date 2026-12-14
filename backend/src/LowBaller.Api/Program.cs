@@ -5,6 +5,7 @@ using LowBaller.Api.Endpoints;
 using LowBaller.Application;
 using LowBaller.Infrastructure;
 using LowBaller.Infrastructure.Settings;
+using Microsoft.Extensions.Hosting.WindowsServices;
 
 // "configure": write the settings file and exit (used by the Windows setup).
 if (args is ["configure", .. var configureArgs])
@@ -12,7 +13,15 @@ if (args is ["configure", .. var configureArgs])
     return ConfigureCommand.Run(configureArgs, Console.Out, Console.Error);
 }
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    // As a Windows service the working directory is System32; appsettings.json lies next to the exe.
+    ContentRootPath = WindowsServiceHelpers.IsWindowsService() ? AppContext.BaseDirectory : null,
+});
+
+// Runs as the Windows service "LowBaller" when installed by the setup (no-op otherwise).
+builder.Host.UseWindowsService(options => options.ServiceName = "LowBaller");
 
 // Settings changed at runtime (AI mode, Anthropic key) or written by the setup. Last source: wins over the rest.
 var userSettings = builder.Configuration.AddLowBallerUserSettings();

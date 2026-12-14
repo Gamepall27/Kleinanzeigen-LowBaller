@@ -33,3 +33,7 @@ extension/coverage/
 *.p12
 appsettings.*.local.json
 secrets.json
+
+# Windows setup build output
+backend/publish/
+installer/Output/
