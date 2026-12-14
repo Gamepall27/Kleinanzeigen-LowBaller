@@ -32,6 +32,7 @@ function AiTag() {
 
 export function Badge({ listingId, store, thresholds, onAnalyze }: BadgeProps) {
   const entry = useSyncExternalStore(store.subscribe, () => store.get(listingId));
+  const notice = useSyncExternalStore(store.subscribe, () => store.aiNotice);
   if (!entry) return null;
   const { state } = entry;
 
@@ -45,9 +46,13 @@ export function Badge({ listingId, store, thresholds, onAnalyze }: BadgeProps) {
 
   if (state.status === 'loading') {
     return (
-      <span className={`${base} cursor-default border-slate-300 bg-white text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300`} role="status">
+      <span
+        className={`${base} cursor-default border-slate-300 bg-white text-slate-500 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300`}
+        role="status"
+        title={notice ? 'Die KI wird beim ersten Check gestartet, das kann einen Moment dauern. Die Analyse läuft danach automatisch weiter.' : undefined}
+      >
         <span className="size-3 animate-spin rounded-full border-2 border-slate-300 border-t-slate-600" aria-hidden="true" />
-        Analysiere …
+        {notice ?? 'Analysiere …'}
       </span>
     );
   }

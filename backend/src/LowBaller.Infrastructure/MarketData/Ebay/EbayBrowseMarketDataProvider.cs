@@ -22,6 +22,7 @@ public sealed class EbayBrowseMarketDataProvider(
     TimeProvider timeProvider) : IMarketDataProvider, IDisposable
 {
     public const string ProviderName = "eBay";
+    public const string SimulatedProviderName = "eBay-Simulation";
     public const string HttpClientName = "ebay";
 
     // 1500 new other, 2000-2500 refurbished, 3000 used, 4000 very good, 5000 good, 6000 acceptable.
@@ -33,9 +34,9 @@ public sealed class EbayBrowseMarketDataProvider(
     private string? _accessToken;
     private DateTimeOffset _tokenExpiresAt;
 
-    public string Name => ProviderName;
+    public string Name => _options.UseFakeApi ? SimulatedProviderName : ProviderName;
 
-    public bool IsSimulated => false;
+    public bool IsSimulated => _options.UseFakeApi;
 
     public bool IsEnabled => _options.IsConfigured;
 
@@ -64,15 +65,20 @@ public sealed class EbayBrowseMarketDataProvider(
                 _accessToken = null;
             }
 
-            return new MarketDataResult { ProviderName = Name, Listings = [], Error = $"HTTP {(int)response.StatusCode}" };
+            return new MarketDataResult { ProviderName = Name, Listings = [], Error = $"HTTP {(int)response.StatusCode}", IsSimulated = IsSimulated };
         }
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-        return new MarketDataResult { ProviderName = Name, Listings = Parse(query, document.RootElement, timeProvider.GetUtcNow()) };
+        return new MarketDataResult
+        {
+            ProviderName = Name,
+            Listings = Parse(query, document.RootElement, timeProvider.GetUtcNow(), IsSimulated),
+            IsSimulated = IsSimulated,
+        };
     }
 
-    internal static List<ComparableListing> Parse(MarketDataQuery query, JsonElement root, DateTimeOffset now)
+    internal static List<ComparableListing> Parse(MarketDataQuery query, JsonElement root, DateTimeOffset now, bool simulated = false)
     {
         var listings = new List<ComparableListing>();
         if (!root.TryGetProperty("itemSummaries", out var items) || items.ValueKind != JsonValueKind.Array)
@@ -112,7 +118,7 @@ public sealed class EbayBrowseMarketDataProvider(
 
             listings.Add(new ComparableListing
             {
-                Source = ProviderName,
+                Source = simulated ? SimulatedProviderName : ProviderName,
                 ExternalId = itemId,
                 Title = title,
                 Price = price,
@@ -130,6 +136,7 @@ public sealed class EbayBrowseMarketDataProvider(
                 StorageGb = classification.StorageGb,
                 IsAccessoryOnly = classification.IsAccessoryOnly,
                 IsDefective = classification.IsDefective,
+                IsSimulated = simulated,
             });
         }
 

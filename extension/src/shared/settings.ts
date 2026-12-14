@@ -1,6 +1,13 @@
 /** User settings, stored in chrome.storage.sync. */
 
 export type AnalysisMode = 'manual' | 'visible';
+
+/**
+ * Which AI the extension uses (switch in the popup):
+ * local: Qwen via the LowBaller service on this PC; anthropic: own Anthropic key, also via the local service;
+ * network: another LowBaller server, e.g. in the tailnet.
+ */
+export type AiConnection = 'local' | 'anthropic' | 'network';
 export type ThemeMode = 'auto' | 'light' | 'dark';
 
 export interface RatingThresholds {
@@ -26,7 +33,13 @@ export interface Settings {
    * evaluation is only allowed where the platform terms permit it.
    */
   analysisMode: AnalysisMode;
+  /** Address of the LowBaller service on this PC (modes local and anthropic). */
   backendUrl: string;
+  aiConnection: AiConnection;
+  /** Address of a LowBaller server in the network (mode network), https:// e.g. via tailscale serve. */
+  networkServerUrl: string;
+  /** First-run setup finished (mode taken from the local service or server address entered). */
+  setupDone: boolean;
   theme: ThemeMode;
   cacheTtlMinutes: number;
   thresholds: RatingThresholds;
@@ -36,6 +49,9 @@ export const DEFAULT_SETTINGS: Settings = {
   enabled: true,
   analysisMode: 'manual',
   backendUrl: 'http://localhost:5080',
+  aiConnection: 'local',
+  networkServerUrl: '',
+  setupDone: false,
   theme: 'auto',
   cacheTtlMinutes: 360,
   thresholds: {
@@ -75,6 +91,11 @@ export function onSettingsChanged(callback: (settings: Settings) => void): () =>
   };
   chrome.storage.onChanged.addListener(listener);
   return () => chrome.storage.onChanged.removeListener(listener);
+}
+
+/** The server the extension talks to in the current mode. */
+export function effectiveBackendUrl(settings: Pick<Settings, 'aiConnection' | 'backendUrl' | 'networkServerUrl'>): string {
+  return settings.aiConnection === 'network' && settings.networkServerUrl ? settings.networkServerUrl : settings.backendUrl;
 }
 
 /** Validates a backend URL. Only http(s) without credentials is accepted. */

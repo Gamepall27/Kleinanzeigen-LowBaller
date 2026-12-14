@@ -6,7 +6,40 @@ using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace LowBaller.IntegrationTests;
 
-public sealed class ApiTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+/// <summary>
+/// The API without network access: the Blender Open Data snapshot is used as shipped, and real credentials in the
+/// developer's environment are ignored, so the tests never send requests to eBay, Claude or Ollama.
+/// </summary>
+public sealed class OfflineApiFactory : WebApplicationFactory<Program>
+{
+    /// <summary>Own settings folder per test run, so tests never touch the real LowBaller settings.</summary>
+    public string DataDirectory { get; } = Path.Combine(Path.GetTempPath(), "lowballer-api-test-" + Guid.NewGuid().ToString("N"));
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseSetting("BlenderOpenData:RefreshOnline", "false");
+        builder.UseSetting("LowBaller:DataDirectory", DataDirectory);
+
+        // Real credentials in the environment of a developer machine must not change what the tests see.
+        foreach (var name in new[] { "EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET", "ANTHROPIC_API_KEY", "OLLAMA_URL" })
+        {
+            builder.UseSetting(name, string.Empty);
+        }
+
+        builder.UseSetting("EBAY_FAKE_API", "false");
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (Directory.Exists(DataDirectory))
+        {
+            Directory.Delete(DataDirectory, recursive: true);
+        }
+    }
+}
+
+public sealed class ApiTests(OfflineApiFactory factory) : IClassFixture<OfflineApiFactory>
 {
     // The simulator is off by default; the API tests use it because they run without real credentials.
     private readonly HttpClient _client = factory
@@ -152,6 +185,60 @@ public sealed class ApiTests(WebApplicationFactory<Program> factory) : IClassFix
         using var json = JsonDocument.Parse(await _client.GetStringAsync("/api/v1/meta"));
 
         Assert.False(json.RootElement.TryGetProperty("productRecognition", out _));
+    }
+
+    [Fact]
+    public async Task Fake_ebay_api_values_products_outside_the_catalog_as_simulated()
+    {
+        using var client = factory
+            .WithWebHostBuilder(builder => builder.UseSetting("EBAY_FAKE_API", "true"))
+            .CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/v1/listings/analyze", new { listings = new[] { Listing("3001", "Verkaufe Dyson V11 Absolute top Zustand", 250) } });
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        Assert.True(json.RootElement.GetProperty("containsSimulatedData").GetBoolean());
+        var result = json.RootElement.GetProperty("results")[0];
+        Assert.Equal("Analyzed", result.GetProperty("status").GetString());
+        Assert.True(result.GetProperty("isSimulated").GetBoolean());
+        var valuation = result.GetProperty("valuation");
+        Assert.True(valuation.GetProperty("estimatedMarketValue").GetDecimal() > 0);
+        Assert.Equal("eBay-Simulation (simuliert)", valuation.GetProperty("dataSources")[0].GetString());
+    }
+
+    [Theory]
+    [InlineData("Gaming-Laptop i5-12. Gen RTX 3050 16 GB RAM 15,6 Zoll 500 GB MSI", null)]
+    [InlineData("MSI Katana GF66 i5-12450H RTX 3050 16GB RAM 512GB SSD", "Katana GF66")]
+    public async Task Fake_ebay_values_laptops_by_their_components(string title, string? modelLine)
+    {
+        using var client = factory
+            .WithWebHostBuilder(builder => builder.UseSetting("EBAY_FAKE_API", "true"))
+            .CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/v1/listings/analyze", new { listings = new[] { Listing("3002", title, 500) } });
+        response.EnsureSuccessStatusCode();
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        var result = json.RootElement.GetProperty("results")[0];
+        Assert.Equal("Analyzed", result.GetProperty("status").GetString());
+        var product = result.GetProperty("product");
+        Assert.Equal("MSI", product.GetProperty("manufacturer").GetString());
+        Assert.Equal(modelLine ?? "Gaming-Laptop", product.GetProperty("model").GetString());
+        var specs = product.GetProperty("specs");
+        Assert.Equal("NVIDIA GeForce RTX 3050", specs.GetProperty("gpu").GetString());
+        Assert.Equal(16, specs.GetProperty("ramGb").GetInt32());
+
+        // A used i5/RTX 3050 gaming laptop is worth several hundred euros, not 70.
+        Assert.InRange(result.GetProperty("valuation").GetProperty("estimatedMarketValue").GetDecimal(), 380m, 750m);
+        var matches = result.GetProperty("valuation").GetProperty("comparableListings").EnumerateArray()
+            .Select(c => c.TryGetProperty("match", out var match) ? match.GetString() : null)
+            .ToList();
+        Assert.Contains("Anderes Modell, ähnliche Konfiguration", matches);
+        if (modelLine is not null)
+        {
+            Assert.Contains("Gleiches Modell, andere Konfiguration", matches);
+        }
     }
 
     [Fact]

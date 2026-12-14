@@ -137,6 +137,32 @@ In der Erweiterung auf jedem Rechner unter **Einstellungen → Backend-URL** `ht
 
 Modellwahl: Auf einer Laptop-GPU mit 4 GB VRAM braucht `qwen3.5:4b` etwa 10–20 Sekunden pro Erkennung, `qwen3.5:9b` 20–50 Sekunden ohne bessere Ergebnisse. Mit mehr VRAM lohnt `OLLAMA_MODEL=qwen3.5:9b`. Erkennungen werden 3 Tage pro Anzeigentext gecacht.
 
+## Windows-Setup
+
+Für Windows gibt es `LowBaller-Setup.exe` (unter Releases bzw. als Artefakt des Workflows „Windows-Setup“). Es fragt zuerst, wie LowBaller genutzt werden soll: als KI-Server für andere Geräte (über Tailscale), mit lokaler KI (Qwen), mit eigenem Anthropic-Key oder nur als Erweiterung mit einem anderen LowBaller-Server. Details in [installer/README.md](installer/README.md).
+
+In der Erweiterung lässt sich die KI jederzeit im Popup umschalten: **Lokale KI** (startet beim ersten Marktwert-Check, die Badges zeigen solange „KI fährt hoch, Modell lädt …“), **Anthropic** (Key wird nur im Dienst auf diesem PC verschlüsselt gespeichert) oder **KI-Server** (Adresse eines LowBaller-Servers im Netzwerk).
+
+## KI-Modus umschalten
+
+Das Backend kennt drei KI-Modi (`Ai__Mode`), die sich zur Laufzeit umschalten lassen, ohne Neustart:
+
+| Modus | Produkterkennung | KI-Websuche | Hinweis |
+|---|---|---|---|
+| `Auto` (Standard) | Ollama, wenn eine Adresse gesetzt ist, sonst Claude | nur mit Claude | bisheriges Verhalten, z. B. für Docker |
+| `Local` | Qwen über Ollama auf diesem Rechner | aus | Ollama wird beim ersten Check gestartet (falls `Ai__Ollama__ExecutablePath` gesetzt ist) und das Modell geladen; fehlt das Modell, wird es einmalig heruntergeladen. Nach der Ruhezeit (`Ai__Ollama__IdleShutdown`, Standard = `KeepAlive`, 30 min) wird ein selbst gestartetes Ollama wieder beendet |
+| `Anthropic` | Claude mit eigenem Key | an | Der Key wird beim ersten Check einmal geprüft (kostenlose Modellliste) |
+
+Umschalten und den Anthropic-Key hinterlegen geht über `PUT /api/v1/ai/settings` (nur vom selben Rechner, siehe unten) oder über die Kommandozeile, die auch das Windows-Setup benutzt:
+
+```powershell
+LowBaller.Api.exe configure --mode anthropic --anthropic-key-file key.txt   # Datei wird nach dem Lesen gelöscht
+LowBaller.Api.exe configure --mode local --ollama-exe "C:\Program Files\LowBaller\ollama\ollama.exe"
+LowBaller.Api.exe configure --show                                         # ohne Geheimnisse
+```
+
+Gespeichert wird in `settings.json` im Datenordner (`LOWBALLER_DATA_DIR`, sonst `%ProgramData%\LowBaller` unter Windows bzw. `~/.config/lowballer`). Die Datei hat Vorrang vor `appsettings.json` und Umgebungsvariablen. Geheimnisse (Anthropic-Key, eBay-Secret) werden unter Windows per DPAPI an den Rechner gebunden verschlüsselt; auf Linux steht die Datei nur für den Besitzer lesbar (`600`).
+
 ## Konfiguration
 
 ### Backend (Umgebungsvariablen, `__` trennt Ebenen)
@@ -147,6 +173,10 @@ Modellwahl: Auf einer Laptop-GPU mit 4 GB VRAM braucht `qwen3.5:4b` etwa 10–20
 | `OLLAMA_URL` (`Ai__Ollama__BaseUrl`) | leer (`dotnet run`: `http://localhost:11434`) | Aktiviert die lokale KI-Produkterkennung über Ollama, hat Vorrang vor Claude |
 | `OLLAMA_MODEL` (`Ai__Ollama__Model`) | `qwen3.5:4b` | Ollama-Modell |
 | `Ai__Ollama__Think` / `__RequestTimeout` / `__ContextLength` | `false` / `00:01:30` / `8192` | Denkmodus, Timeout, Kontextlänge |
+| `Ai__Mode` | `Auto` | KI-Modus `Auto`, `Local` oder `Anthropic` (siehe oben) |
+| `Ai__Ollama__ExecutablePath` / `__ModelsDirectory` | leer | `ollama`, das LowBaller bei Bedarf selbst startet, und dessen Modellordner (setzt das Windows-Setup) |
+| `Ai__Ollama__AutoPullModel` / `__IdleShutdown` | `true` / wie `KeepAlive` | Fehlendes Modell auf diesem Rechner nachladen; Ruhezeit bis zum Beenden eines selbst gestarteten Ollama |
+| `LOWBALLER_DATA_DIR` | siehe oben | Ordner der `settings.json` |
 | `ANTHROPIC_API_KEY` | leer | Aktiviert KI-Produkterkennung und KI-Websuche |
 | `Ai__Anthropic__Model` | `claude-opus-5-5` | Claude-Modell |
 | `Ai__Anthropic__EnableProductRecognition` / `__EnableWebResearch` | `true` / `true` | Einzelne KI-Funktionen abschalten |
@@ -154,6 +184,8 @@ Modellwahl: Auf einer Laptop-GPU mit 4 GB VRAM braucht `qwen3.5:4b` etwa 10–20
 | `Ai__Anthropic__BlockedDomains__0` | `kleinanzeigen.de` | Von der Websuche ausgeschlossene Domains |
 | `EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET` | leer | Aktiviert die eBay Browse API |
 | `MarketData__Ebay__MarketplaceId` | `EBAY_DE` | eBay-Marktplatz |
+| `EBAY_FAKE_API` (`MarketData__Ebay__UseFakeApi`) | `false` | Testmodus ohne eBay-Schlüssel: ein Ersatz im Backend antwortet wie die eBay Browse API (Token + Suche, gleiches JSON) mit simulierten Angeboten zu jedem Suchbegriff. Ergebnisse sind als **SIM** markiert, der Katalog-Simulator ist dann aus |
+| `BlenderOpenData__RefreshOnline` | `true` | Leistungswerte von CPUs und GPUs (für Laptops und PCs) stammen aus [Blender Open Data](https://opendata.blender.org) (CC0). Das Backend bringt einen Stand mit und lädt beim Start und dann wöchentlich die aktuellen Medianwerte nach. Fehlt ein Chip dort, schätzt Qwen ihn relativ zu bekannten Referenzchips (als „KI-Schätzung“ markiert, 180 Tage gecacht) |
 | `MarketData__Mock__Enabled` | `false` | Simulator (nur Entwicklung/Tests; wird bei echten Schlüsseln automatisch abgeschaltet) |
 | `MarketData__CacheDuration` | `06:00:00` | Cache-Dauer pro Produktvariante |
 | `MarketData__ProviderTimeout` | `00:01:30` | Timeout je Datenquelle (KI-Websuche braucht bis zu einer Minute) |
@@ -203,6 +235,9 @@ EXTENSION_DIR=dist-edge npm run e2e   # dasselbe mit dem Edge-Build
 | `POST` | `/api/v1/listings/analyze` | Bis zu 30 Anzeigen erkennen, bewerten und einstufen |
 | `POST` | `/api/v1/products/identify` | Nur Produkterkennung für einen Anzeigentext |
 | `GET` | `/api/v1/meta` | Version, aktive Datenquellen, Katalogumfang |
+| `GET` | `/api/v1/ai/status` | KI-Modus und Zustand (`Idle`, `Starting`, `DownloadingModel`, `LoadingModel`, `Connecting`, `Ready`, `NotConfigured`, `Error`) mit Hinweistext |
+| `POST` | `/api/v1/ai/warmup` | KI des aktuellen Modus im Hintergrund hochfahren (Erweiterung ruft das vor dem ersten Check auf und fragt dann den Status ab) |
+| `PUT` | `/api/v1/ai/settings` | Modus wechseln, Anthropic-Key setzen oder löschen. Nur vom selben Rechner: Anfragen über `tailscale serve` oder andere Proxys (Weiterleitungs-Header) und von Webseiten (fremder `Origin`) werden mit 403 abgelehnt. Der Key wird nie zurückgegeben, nur die letzten 4 Zeichen |
 | `GET` | `/health` | Health Check |
 | `GET` | `/openapi/v1.json` | OpenAPI-Dokument |
 

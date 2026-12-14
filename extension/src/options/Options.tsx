@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, validateBackendUrl, type RatingThresholds, type Settings } from '../shared/settings';
 import { useDarkClass } from '../shared/useDarkClass';
+import { AiSwitch } from '../popup/AiSwitch';
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
@@ -26,6 +27,7 @@ const THRESHOLD_FIELDS: { key: keyof RatingThresholds; label: string; hint: stri
 export function Options() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [message, setMessage] = useState<string | null>(null);
+  const welcome = typeof location !== 'undefined' && location.hash === '#willkommen';
   useDarkClass(settings.theme);
 
   useEffect(() => {
@@ -46,7 +48,9 @@ export function Options() {
         return;
       }
     }
-    await saveSettings(settings);
+    // The AI connection is changed by the switch (through the background); keep its latest state.
+    const latest = await loadSettings();
+    await saveSettings({ ...settings, aiConnection: latest.aiConnection, networkServerUrl: latest.networkServerUrl, setupDone: latest.setupDone });
     setMessage('Gespeichert.');
   };
 
@@ -61,9 +65,25 @@ export function Options() {
           <p className="text-slate-500 dark:text-slate-400">Alle Einstellungen werden nur in deinem Browser gespeichert.</p>
         </header>
 
+        {(welcome || !settings.setupDone) && (
+          <section className="rounded-xl border border-green-300 bg-green-50 p-4 dark:border-green-800 dark:bg-green-950">
+            <h2 className="font-semibold">Willkommen bei LowBaller</h2>
+            <p className="mt-1 text-slate-600 dark:text-slate-300">
+              Wähle, welche KI die Produkte erkennen soll. Ist LowBaller auf diesem PC installiert, nimm „Lokale KI“ oder „Anthropic“.
+              Läuft LowBaller auf einem anderen Gerät, wähle „KI-Server“ und trage dessen Adresse ein (das Setup hat sie dir angezeigt und in die Zwischenablage kopiert).
+            </p>
+          </section>
+        )}
+
+        <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+          <div className="max-w-sm">
+            <AiSwitch settings={settings} />
+          </div>
+        </section>
+
         <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
           <h2 className="font-semibold">Allgemein</h2>
-          <Field label="Backend-URL" hint="Standard: http://localhost:5080. Für andere Rechner ist https:// erforderlich, z. B. im Tailnet https://<rechner>.<tailnet>.ts.net (über tailscale serve).">
+          <Field label="Adresse des LowBaller-Dienstes auf diesem PC" hint="Standard: http://localhost:5080. Wird für „Lokale KI“ und „Anthropic“ benutzt. Einen Server im Netzwerk stellst du oben unter „KI-Server“ ein.">
             <input className={inputClass} value={settings.backendUrl} onChange={(e) => setSettings({ ...settings, backendUrl: e.target.value.trim() })} />
           </Field>
           <Field label="Analyse starten">

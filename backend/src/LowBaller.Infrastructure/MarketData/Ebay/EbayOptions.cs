@@ -22,7 +22,14 @@ public sealed class EbayOptions
     /// <summary>Number of results per search (eBay maximum: 200).</summary>
     public int ResultLimit { get; set; } = 50;
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);
+    /// <summary>
+    /// Temporary test mode (<c>EBAY_FAKE_API=true</c>): an in-process stand-in answers with the eBay wire format
+    /// and SIMULATED items, so the pipeline runs without credentials. Results are flagged as simulated (SIM).
+    /// </summary>
+    public bool UseFakeApi { get; set; }
 
-    internal string ApiBaseUrl => UseSandbox ? "https://api.sandbox.ebay.com" : "https://api.ebay.com";
+    public bool IsConfigured => UseFakeApi || (!string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret));
+
+    // The fake host can never resolve, so nothing reaches eBay even if the stand-in were not wired up.
+    internal string ApiBaseUrl => UseFakeApi ? "https://fake-ebay.invalid" : UseSandbox ? "https://api.sandbox.ebay.com" : "https://api.ebay.com";
 }

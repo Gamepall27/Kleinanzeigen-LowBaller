@@ -58,6 +58,15 @@ public sealed record ProductIdentification
     /// <summary>True when the listing appears to contain several products.</summary>
     public bool HasMultipleProducts { get; init; }
 
+    /// <summary>Parts of a combination offer sold in addition to the main product. Empty for single products.</summary>
+    public IReadOnlyList<BundleComponent> BundleComponents { get; init; } = [];
+
+    /// <summary>Special edition of the main product, e.g. "Halo Edition".</summary>
+    public string? Edition { get; init; }
+
+    /// <summary>Configuration of a computer (CPU, GPU, RAM, storage, display). Null for other products.</summary>
+    public DeviceSpecs? Specs { get; init; }
+
     /// <summary>Identification confidence between 0 and 1.</summary>
     public double Confidence { get; init; }
 

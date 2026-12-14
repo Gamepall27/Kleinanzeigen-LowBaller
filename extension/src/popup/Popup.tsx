@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { ClearCacheResult, HealthResult, RequestMessage } from '../shared/messages';
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from '../shared/settings';
+import { DEFAULT_SETTINGS, loadSettings, onSettingsChanged, saveSettings, type Settings } from '../shared/settings';
 import { useDarkClass } from '../shared/useDarkClass';
+import { AiSwitch } from './AiSwitch';
 
 export function Popup() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -12,6 +13,11 @@ export function Popup() {
   useEffect(() => {
     void loadSettings().then(setSettings);
     void chrome.runtime.sendMessage<RequestMessage, HealthResult>({ type: 'health' }).then(setHealth);
+    // The AI switch saves through the background; keep this copy current so a later toggle does not undo it.
+    return onSettingsChanged((next) => {
+      setSettings(next);
+      void chrome.runtime.sendMessage<RequestMessage, HealthResult>({ type: 'health' }).then(setHealth);
+    });
   }, []);
 
   const update = (patch: Partial<Settings>) => {
@@ -40,6 +46,8 @@ export function Popup() {
         )}
         {health?.ok === false && <span className="text-red-700 dark:text-red-400">● {health.error}</span>}
       </div>
+
+      <AiSwitch settings={settings} />
 
       <label className="mt-3 flex items-center justify-between gap-2">
         <span>Erweiterung aktiv</span>

@@ -58,7 +58,7 @@ public sealed partial class AnthropicWebResearchMarketDataProvider(
 
     public bool IsSimulated => false;
 
-    public bool IsEnabled => gateway.Options.IsConfigured && gateway.Options.EnableWebResearch;
+    public bool IsEnabled => gateway.IsActive && gateway.Options.EnableWebResearch;
 
     public bool SupportsDynamicProducts => true;
 

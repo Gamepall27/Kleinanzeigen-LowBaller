@@ -132,6 +132,21 @@ public sealed class DynamicProductTests
     }
 
     [Fact]
+    public async Task An_uncertain_main_product_of_a_bundle_is_taken_from_a_more_certain_ai()
+    {
+        var ai = new FakeAi(new AiExtractionResult { CatalogId = "microsoft-xbox-series-x", Confidence = 0.9 });
+        var service = new ProductIdentificationService(TestData.Catalog, Options.Create(new IdentificationOptions()), NullLogger<ProductIdentificationService>.Instance, ai);
+
+        // Two devices in the main part: the title split cannot separate them.
+        var result = await service.IdentifyAsync(TestData.Listing("Xbox Series X PS5 + 2 Controller"), CancellationToken.None);
+
+        Assert.Equal(IdentificationMethod.Llm, result.Method);
+        Assert.Equal("microsoft-xbox-series-x", result.CatalogId);
+        Assert.Equal(0.75, result.Confidence);
+        Assert.Single(result.BundleComponents);
+    }
+
+    [Fact]
     public async Task Ai_answers_without_product_are_ignored()
     {
         var ai = new FakeAi(new AiExtractionResult { IsProduct = false, Confidence = 0.9 });
@@ -190,6 +205,170 @@ public sealed class DynamicProductTests
         Assert.False(result.IsSimulated);
         Assert.InRange(result.Valuation!.EstimatedMarketValue!.Value, 280m, 340m);
         Assert.Contains(result.Explanation, line => line.Contains("Suchbegriff", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Accessory_named_after_a_catalog_device_is_identified_as_its_own_product()
+    {
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(TestData.Listing("PS5 Controller"), CancellationToken.None);
+
+        Assert.True(result.IsAccessoryOnly);
+        Assert.False(result.CatalogId?.StartsWith("sony-playstation", StringComparison.Ordinal) ?? false);
+        Assert.Equal("Sony PS5 Controller", result.SearchQuery);
+        Assert.Empty(result.Accessories);
+    }
+
+    [Fact]
+    public async Task Ai_names_the_accessory_and_never_binds_it_to_the_device()
+    {
+        var ai = new FakeAi(new AiExtractionResult
+        {
+            CatalogId = "sony-playstation-5-disc",
+            Manufacturer = "Sony",
+            Model = "DualSense Wireless-Controller",
+            SearchQuery = "Sony DualSense Controller",
+            IsAccessoryOnly = true,
+            Confidence = 0.9,
+        });
+        var service = new ProductIdentificationService(TestData.Catalog, Options.Create(new IdentificationOptions()), NullLogger<ProductIdentificationService>.Instance, ai);
+
+        var result = await service.IdentifyAsync(TestData.Listing("PS5 Controller"), CancellationToken.None);
+
+        Assert.True(result.IsDynamicProduct);
+        Assert.True(result.IsAccessoryOnly);
+        Assert.Equal("DualSense Wireless-Controller", result.Model);
+        Assert.Equal("Sony DualSense Controller", result.SearchQuery);
+    }
+
+    [Fact]
+    public async Task Standalone_accessory_is_valued_with_accessory_comparables()
+    {
+        var provider = new FakeTextProvider(
+        [
+            .. Enumerable.Range(0, 8).Select(i => Comparable($"Sony PS5 DualSense Controller Weiß {i}", 45 + i)),
+            Comparable("Ladestation für PS5 Controller", 20),
+            Comparable("Sony PlayStation 5 Disc Konsole", 420),
+        ]);
+
+        var result = await CreateAnalysis(provider).AnalyzeAsync(TestData.Listing("PS5 Controller", price: 40), CancellationToken.None);
+
+        Assert.Equal(AnalysisStatus.Analyzed, result.Status);
+        Assert.True(result.Product.IsAccessoryOnly);
+        Assert.InRange(result.Valuation!.EstimatedMarketValue!.Value, 40m, 55m);
+        Assert.Contains(result.Valuation.ComparableListings, c => c.Listing.Title.StartsWith("Ladestation", StringComparison.Ordinal) && c.ExclusionReason == "Nur Zubehör");
+    }
+
+    [Fact]
+    public async Task Parts_beyond_the_valuation_limit_are_reported_as_not_valued()
+    {
+        string[] games = ["Halo Infinite", "Forza Horizon", "Elden Ring", "Dark Souls", "Gears Tactics", "Hades Rogue", "Doom Eternal", "Cuphead Deluxe", "Starfield Premium", "Diablo Four"];
+        var provider = new FakeTextProvider(
+        [
+            .. Enumerable.Range(0, 8).Select(i => Comparable($"Microsoft Xbox Series X Konsole {i}", 350 + i)),
+            .. games.SelectMany((game, g) => Enumerable.Range(0, 8).Select(i => Comparable($"{game} {i}", 1000 + (g * 20) + i))),
+        ]);
+
+        var result = await CreateAnalysis(provider).AnalyzeAsync(
+            TestData.Listing("Xbox Series X + " + string.Join(" + ", games), price: 550), CancellationToken.None);
+
+        Assert.Equal(AnalysisStatus.Analyzed, result.Status);
+        Assert.Equal(1 + games.Length, result.Bundle.Count);
+        Assert.All(result.Bundle.Take(9), item => Assert.NotNull(item.TotalValue));
+        Assert.All(result.Bundle.Skip(9), item => Assert.Null(item.TotalValue));
+        Assert.Contains(result.Valuation!.ValuationWarnings, warning => warning.Contains("Nicht bewertet: Starfield Premium, Diablo Four", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Classifier_treats_accessory_words_of_an_accessory_search_as_the_product()
+    {
+        var query = Query("Sony PS5 Controller", "Sony") with { IsAccessory = true };
+
+        Assert.False(ComparableTitleClassifier.Classify(query, "Sony DualSense PS5 Controller Weiß").IsAccessoryOnly);
+        Assert.True(ComparableTitleClassifier.Classify(query, "Ladestation für PS5 Controller").IsAccessoryOnly);
+        Assert.True(ComparableTitleClassifier.Classify(Query("Sony PS5", "Sony"), "Sony DualSense PS5 Controller Weiß").IsAccessoryOnly);
+    }
+
+    [Fact]
+    public async Task Bundle_value_is_the_sum_of_its_valued_parts()
+    {
+        var provider = new FakeTextProvider(
+        [
+            .. Enumerable.Range(0, 8).Select(i => Comparable($"Microsoft Xbox Series X 1TB Konsole {i}", 300 + i)),
+            .. Enumerable.Range(0, 8).Select(i => Comparable($"Thrustmaster TMX Lenkrad Force Feedback {i}", 120 + i)),
+            .. Enumerable.Range(0, 8).Select(i => Comparable($"Xbox Series X Controller Wireless {i}", 40 + i)),
+        ]);
+
+        var result = await CreateAnalysis(provider).AnalyzeAsync(
+            TestData.Listing("Xbox Series X Halo Edition + TMX Lenkrad + 2 Controller + Spiele", price: 550), CancellationToken.None);
+
+        Assert.Equal(AnalysisStatus.Analyzed, result.Status);
+        Assert.Equal(4, result.Bundle.Count);
+        Assert.Equal("Main", result.Bundle[0].Kind);
+        Assert.Contains("Halo Edition", result.Bundle[0].Name, StringComparison.Ordinal);
+        Assert.InRange(result.Bundle[1].TotalValue!.Value, 110m, 135m);
+        Assert.Equal(2, result.Bundle[2].Quantity);
+        Assert.InRange(result.Bundle[2].TotalValue!.Value, 75m, 100m);
+        Assert.Null(result.Bundle[3].TotalValue);
+
+        var sum = result.Bundle.Sum(item => item.TotalValue ?? 0);
+        Assert.Equal(Math.Round(sum, 0), result.Valuation!.EstimatedMarketValue);
+        Assert.True(result.Valuation.ConfidenceScore < result.Bundle[0].ConfidenceScore);
+        Assert.Contains(result.Valuation.ValuationWarnings, w => w.StartsWith("Nicht bewertet: Spiele", StringComparison.Ordinal));
+        Assert.Contains(result.Explanation, line => line.StartsWith("Kombi-Angebot:", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Ai_bundle_items_replace_the_title_split()
+    {
+        var ai = new FakeAi(new AiExtractionResult
+        {
+            Manufacturer = "Microsoft",
+            Model = "Xbox Series X",
+            Confidence = 0.9,
+            Edition = "Halo Infinite Limited Edition",
+            BundleItems =
+            [
+                new BundleComponent { Name = "Thrustmaster TMX", SearchQuery = "Thrustmaster TMX Force Feedback", Kind = BundleComponentKind.Product },
+                new BundleComponent { Name = "Xbox Wireless Controller", SearchQuery = "Xbox Series Controller", Quantity = 2, Kind = BundleComponentKind.Accessory },
+            ],
+        });
+        var service = new ProductIdentificationService(TestData.Catalog, Options.Create(new IdentificationOptions()), NullLogger<ProductIdentificationService>.Instance, ai);
+
+        var result = await service.IdentifyAsync(TestData.Listing("Xbox Series X Halo Edition + TMX Lenkrad + 2 Controller + Spiele"), CancellationToken.None);
+
+        Assert.Equal("microsoft-xbox-series-x", result.CatalogId);
+        Assert.Equal("Halo Infinite Limited Edition", result.Edition);
+        Assert.Equal(["Thrustmaster TMX", "Xbox Wireless Controller"], result.BundleComponents.Select(c => c.Name));
+    }
+
+    [Fact]
+    public async Task Single_products_have_no_bundle()
+    {
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(TestData.Listing("Xbox Series X 1TB mit OVP"), CancellationToken.None);
+
+        Assert.Empty(result.BundleComponents);
+    }
+
+    [Fact]
+    public void Parses_bundle_items_from_ai_answer()
+    {
+        var result = ProductExtractionPrompt.Parse("""
+            { "is_product": true, "catalog_id": "microsoft-xbox-series-x", "category": "GameConsole", "manufacturer": "Microsoft",
+              "model": "Xbox Series X", "search_query": "Xbox Series X", "storage_gb": 1024, "condition": "LikeNew",
+              "is_accessory_only": false, "confidence": 0.9, "edition": "Halo Edition",
+              "bundle_items": [
+                { "name": "Thrustmaster TMX", "search_query": "Thrustmaster TMX", "quantity": 1, "kind": "product" },
+                { "name": "Controller", "search_query": "Xbox Controller", "quantity": 2, "kind": "accessory" },
+                { "name": "Spiele", "search_query": "Spiele", "quantity": 1, "kind": "unspecified" } ] }
+            """);
+
+        Assert.NotNull(result);
+        Assert.Equal("Halo Edition", result.Edition);
+        Assert.Equal(3, result.BundleItems.Count);
+        Assert.Equal(2, result.BundleItems[1].Quantity);
+        Assert.Equal(BundleComponentKind.Accessory, result.BundleItems[1].Kind);
+        Assert.Null(result.BundleItems[2].SearchQuery);
+        Assert.False(result.BundleItems[2].CanBeValued);
     }
 
     [Fact]
@@ -377,6 +556,7 @@ public sealed class DynamicProductTests
                     {
                         CatalogId = classification.MatchesProduct ? query.CatalogId : null,
                         Similarity = classification.Similarity,
+                        IsAccessoryOnly = classification.IsAccessoryOnly,
                     };
                 }).ToArray(),
             });

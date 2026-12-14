@@ -42,7 +42,8 @@
 | Suchbegriff aus dem Titel (ohne KI) | ✅ | Für unbekannte Produkte, wenn eBay aktiv ist |
 | Ähnliche Produkte/Konfigurationen gewichtet | ✅ | Siehe ADR-16 |
 | Simulator standardmäßig aus | ✅ | Wird bei echten Schlüsseln automatisch abgeschaltet |
-| Live-Test gegen eBay und Anthropic | ⏳ | Ohne Schlüssel nicht möglich; Parser und Logik sind per Unit-Test abgedeckt |
+| Live-Test gegen eBay | ✅ | 12.12.2026 mit Production-Keyset: Anmeldung, Suche und Bewertung mit echten Angeboten (Katalogprodukte und ein per Qwen erkanntes Produkt) |
+| Live-Test gegen Anthropic | ⏳ | Ohne Schlüssel nicht möglich; Parser und Logik sind per Unit-Test abgedeckt |
 
 ## Microsoft-Edge-Version (Dezember 2026)
 

@@ -131,7 +131,7 @@ public sealed class OllamaProductExtractionProviderTests
         var provider = BuildServices(new() { ["OLLAMA_URL"] = "http://arbeit-laptop.example.ts.net:11434", ["OLLAMA_MODEL"] = "qwen3.5:9b" })
             .GetRequiredService<IProductExtractionAiProvider>();
 
-        Assert.IsType<OllamaProductExtractionProvider>(provider);
+        Assert.IsType<OllamaProductExtractionProvider>(Assert.IsType<SelectingProductExtractionProvider>(provider).Current);
         Assert.Equal("Ollama qwen3.5:9b", provider.Name);
         Assert.True(provider.IsEnabled);
     }
@@ -148,9 +148,60 @@ public sealed class OllamaProductExtractionProviderTests
     [Fact]
     public void Dependency_injection_falls_back_to_claude_without_ollama()
     {
+        var provider = BuildServices(new() { ["ANTHROPIC_API_KEY"] = "sk-ant-test-0123456789abcdef" })
+            .GetRequiredService<IProductExtractionAiProvider>();
+
+        Assert.IsType<AnthropicProductExtractionProvider>(Assert.IsType<SelectingProductExtractionProvider>(provider).Current);
+    }
+
+    [Fact]
+    public void Dependency_injection_without_any_ai_disables_recognition()
+    {
         var provider = BuildServices([]).GetRequiredService<IProductExtractionAiProvider>();
 
-        Assert.IsType<AnthropicProductExtractionProvider>(provider);
+        Assert.False(provider.IsEnabled);
+    }
+
+    [Fact]
+    public async Task Recognition_and_estimates_share_the_concurrency_limit()
+    {
+        var options = Options.Create(new OllamaOptions
+        {
+            BaseUrl = new Uri("http://ollama.test:11434/"),
+            MaxConcurrentRequests = 1,
+        });
+        using var gate = new OllamaRequestGate(options);
+        var handler = new SlowHandler(TimeSpan.FromMilliseconds(50));
+        var recognition = new OllamaProductExtractionProvider(new SingleClientFactory(handler), options, gate, NullLogger<OllamaProductExtractionProvider>.Instance);
+        var estimator = new OllamaComponentScoreEstimator(new SingleClientFactory(handler), options, gate, NullLogger<OllamaComponentScoreEstimator>.Instance);
+        (string, double)[] references = [("A", 10), ("B", 20), ("C", 30)];
+
+        await Task.WhenAll(
+            recognition.ExtractAsync(Listing, Catalog, CancellationToken.None),
+            estimator.EstimateAsync(LowBaller.Application.Valuation.ComponentKind.Graphics, "X 1", true, references, CancellationToken.None),
+            recognition.ExtractAsync(Listing, Catalog, CancellationToken.None),
+            estimator.EstimateAsync(LowBaller.Application.Valuation.ComponentKind.Graphics, "X 2", true, references, CancellationToken.None));
+
+        Assert.Equal(4, handler.Requests);
+        Assert.Equal(1, handler.MaximumConcurrent);
+    }
+
+    [Fact]
+    public async Task Queueing_does_not_count_towards_the_request_timeout()
+    {
+        var timeout = TimeSpan.FromSeconds(1);
+        using var gate = new OllamaRequestGate(Options.Create(new OllamaOptions { MaxConcurrentRequests = 1, RequestTimeout = timeout }));
+        var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // The first request ignores its own timeout and keeps the only slot for longer than the timeout.
+        var first = gate.RunAsync(_ => release.Task, CancellationToken.None);
+        var second = gate.RunAsync(token => Task.FromResult(token.IsCancellationRequested), CancellationToken.None);
+        await Task.Delay(timeout * 1.5);
+        Assert.False(second.IsCompleted);
+        release.SetResult(true);
+
+        await first;
+        Assert.False(await second);
     }
 
     private static ServiceProvider BuildServices(Dictionary<string, string?> settings)
@@ -163,7 +214,7 @@ public sealed class OllamaProductExtractionProviderTests
     }
 
     private static OllamaProductExtractionProvider CreateProvider(HttpMessageHandler handler, OllamaOptions options) =>
-        new(new SingleClientFactory(handler), Options.Create(options), NullLogger<OllamaProductExtractionProvider>.Instance);
+        new(new SingleClientFactory(handler), Options.Create(options), new OllamaRequestGate(Options.Create(options)), NullLogger<OllamaProductExtractionProvider>.Instance);
 
     private static HttpResponseMessage ChatResponse(string content) => new(HttpStatusCode.OK)
     {
@@ -176,6 +227,27 @@ public sealed class OllamaProductExtractionProviderTests
     private sealed class SingleClientFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class SlowHandler(TimeSpan delay) : HttpMessageHandler
+    {
+        private int _running;
+        private int _requests;
+        private int _maximum;
+
+        public int Requests => _requests;
+
+        public int MaximumConcurrent => _maximum;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _requests);
+            var running = Interlocked.Increment(ref _running);
+            _maximum = Math.Max(_maximum, running);
+            await Task.Delay(delay, cancellationToken);
+            Interlocked.Decrement(ref _running);
+            return ChatResponse(Answer);
+        }
     }
 
     private sealed class HangingHandler : HttpMessageHandler
@@ -199,5 +271,40 @@ public sealed class OllamaProductExtractionProviderTests
             Body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
             return response;
         }
+    }
+}
+
+public sealed class OllamaComponentScoreEstimatorTests
+{
+    private static readonly (string, double)[] References = [("NVIDIA GeForce 940MX", 14), ("NVIDIA GeForce GTX 1650", 27), ("NVIDIA GeForce RTX 3050", 45)];
+
+    [Fact]
+    public void Accepts_a_plausible_estimate_and_names_the_closest_reference()
+    {
+        var score = LowBaller.Infrastructure.Ai.OllamaComponentScoreEstimator.Parse(
+            """{ "known": true, "index": 8.5, "closest_reference": "NVIDIA GeForce 940MX" }""", References, "KI-Schätzung, Ollama qwen3.5:4b");
+
+        Assert.NotNull(score);
+        Assert.Equal(8.5, score.Index);
+        Assert.True(score.IsEstimate);
+        Assert.Equal("KI-Schätzung, Ollama qwen3.5:4b, ähnlich NVIDIA GeForce 940MX", score.Source);
+    }
+
+    [Theory]
+    [InlineData("""{ "known": false, "index": 20, "closest_reference": "" }""")]
+    [InlineData("""{ "known": true, "index": 500, "closest_reference": "x" }""")]
+    [InlineData("""{ "known": true, "index": 1, "closest_reference": "x" }""")]
+    public void Rejects_unknown_or_implausible_answers(string json)
+    {
+        Assert.Null(LowBaller.Infrastructure.Ai.OllamaComponentScoreEstimator.Parse(json, References, "KI"));
+    }
+
+    [Fact]
+    public void Prompt_lists_the_references_with_their_index()
+    {
+        var prompt = LowBaller.Infrastructure.Ai.OllamaComponentScoreEstimator.BuildPrompt(LowBaller.Application.Valuation.ComponentKind.Graphics, laptop: true, References);
+
+        Assert.Contains("- NVIDIA GeForce GTX 1650: 27", prompt, StringComparison.Ordinal);
+        Assert.Contains("laptop graphics chip", prompt, StringComparison.Ordinal);
     }
 }

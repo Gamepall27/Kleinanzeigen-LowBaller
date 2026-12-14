@@ -63,14 +63,30 @@ public sealed class ComparableListingService(IOptions<ValuationOptions> options)
                 continue;
             }
 
-            var similarity = ComputeSimilarity(target, listing);
+            var device = target.Specs is null ? null : DeviceComparison.Compare(target, listing.Title);
+            if (device is { ExclusionReason: { } deviceReason })
+            {
+                result.Add(new WeightedComparable
+                {
+                    Listing = listing,
+                    NormalizedPrice = effectivePrice,
+                    Weight = 0,
+                    Similarity = 0,
+                    ExclusionReason = deviceReason,
+                    Match = device.Match,
+                });
+                continue;
+            }
+
+            var similarity = device?.Similarity ?? ComputeSimilarity(target, listing);
             var ageDays = Math.Max(0, (now - listing.ObservedAt).TotalDays);
             var timeWeight = Math.Pow(0.5, ageDays / _options.TimeDecayHalfLifeDays);
             var sourceWeight = _options.SourceWeights.GetValueOrDefault(listing.PriceType, 0);
 
             var conditionFactor = _options.ConditionFactors.GetValueOrDefault(listing.Condition, 1);
             var typeAdjustment = _options.PriceTypeAdjustments.GetValueOrDefault(listing.PriceType, 1);
-            var normalized = effectivePrice * (decimal)(typeAdjustment / conditionFactor);
+            // A comparable device with stronger or weaker components is converted to the target's performance.
+            var normalized = effectivePrice * (decimal)(typeAdjustment / conditionFactor * (device?.PriceFactor ?? 1));
 
             result.Add(new WeightedComparable
             {
@@ -78,6 +94,7 @@ public sealed class ComparableListingService(IOptions<ValuationOptions> options)
                 NormalizedPrice = decimal.Round(normalized, 2),
                 Weight = sourceWeight * timeWeight * similarity,
                 Similarity = similarity,
+                Match = device?.Match,
             });
         }
 
@@ -118,7 +135,8 @@ public sealed class ComparableListingService(IOptions<ValuationOptions> options)
             return "Andere Speicherkonfiguration";
         }
 
-        if (listing.Similarity is { } providerSimilarity && providerSimilarity < _options.MinimumComparableSimilarity)
+        // Computers are compared by their components (see DeviceComparison), not by how alike the titles are.
+        if (target.Specs is null && listing.Similarity is { } providerSimilarity && providerSimilarity < _options.MinimumComparableSimilarity)
         {
             return "Zu unähnliches Produkt";
         }

@@ -33,8 +33,26 @@ export type ItemCondition = 'Unknown' | 'New' | 'LikeNew' | 'VeryGood' | 'Good' 
 
 export type PricePointType = 'Sold' | 'ActiveListing' | 'Dealer' | 'New' | 'Refurbished';
 
+export interface DeviceSpecs {
+  cpu?: string;
+  gpu?: string;
+  /** Relative performance index (i5-12450H = 50, laptop RTX 3050 = 45). */
+  cpuScore?: number;
+  cpuScoreSource?: string;
+  gpuScore?: number;
+  gpuScoreSource?: string;
+  ramGb?: number;
+  storageGb?: number;
+  displayInches?: number;
+  refreshRateHz?: number;
+}
+
 export interface ProductIdentification {
   isIdentified: boolean;
+  /** Special edition of the main product, e.g. "Halo Edition". */
+  edition?: string;
+  /** Configuration of a laptop or PC, read from title and description. */
+  specs?: DeviceSpecs;
   catalogId?: string;
   category: string;
   manufacturer?: string;
@@ -81,6 +99,8 @@ export interface WeightedComparable {
   similarity: number;
   isOutlier: boolean;
   exclusionReason?: string;
+  /** For computers: "Gleiches Modell, andere Konfiguration" etc. */
+  match?: string;
 }
 
 export interface ConfidenceComponent {
@@ -116,6 +136,24 @@ export interface Negotiation {
   estimatedResaleValue: number;
 }
 
+export type BundleItemKind = 'Main' | 'Product' | 'Accessory' | 'Game' | 'Unspecified';
+
+/** One part of a combination offer, valued on its own. */
+export interface BundleItem {
+  name: string;
+  quantity: number;
+  kind: BundleItemKind;
+  searchQuery?: string;
+  unitValue?: number;
+  totalValue?: number;
+  lowerValue?: number;
+  upperValue?: number;
+  confidenceScore?: number;
+  sampleSize: number;
+  /** Why a part has no value, or other remarks. */
+  note?: string;
+}
+
 export interface ListingAnalysis {
   listingId: string;
   status: AnalysisStatus;
@@ -128,6 +166,8 @@ export interface ListingAnalysis {
   negotiation?: Negotiation;
   explanation: string[];
   depreciatingFactors: string[];
+  /** Breakdown of a combination offer (main product first). Missing or empty for single products. */
+  bundle?: BundleItem[];
   isSimulated: boolean;
   /** AI recognised the product or collected comparables. */
   isAiAssisted?: boolean;
@@ -138,4 +178,43 @@ export interface AnalyzeListingsResponse {
   results: ListingAnalysis[];
   generatedAt: string;
   containsSimulatedData: boolean;
+}
+
+/** AI mode of the backend (GET /api/v1/ai/status). */
+export type BackendAiMode = 'Auto' | 'Local' | 'Anthropic';
+
+export type AiState = 'Idle' | 'Starting' | 'DownloadingModel' | 'LoadingModel' | 'Connecting' | 'Ready' | 'NotConfigured' | 'Error';
+
+export interface AiStatus {
+  mode: BackendAiMode;
+  activeBackend?: 'Local' | 'Anthropic' | null;
+  provider?: string | null;
+  state: AiState;
+  progress?: number | null;
+  message?: string | null;
+  localAiAvailable: boolean;
+  anthropicKeyConfigured: boolean;
+  anthropicKeyHint?: string | null;
+  canChangeSettings: boolean;
+}
+
+/** States in which the AI is on its way up; the extension waits and shows the notice. */
+export const AI_BUSY_STATES: ReadonlySet<AiState> = new Set(['Starting', 'DownloadingModel', 'LoadingModel', 'Connecting']);
+
+/** Short text for the "AI is starting" notice. */
+export function describeAiState(status: AiStatus): string {
+  switch (status.state) {
+    case 'Starting':
+      return 'KI fährt hoch …';
+    case 'DownloadingModel':
+      return `KI-Modell wird heruntergeladen${status.progress != null ? ` (${status.progress} %)` : ''} …`;
+    case 'LoadingModel':
+      return 'KI fährt hoch, Modell lädt …';
+    case 'Connecting':
+      return 'Verbinde mit Anthropic …';
+    case 'Ready':
+      return 'KI bereit';
+    default:
+      return status.message ?? 'KI nicht bereit';
+  }
 }

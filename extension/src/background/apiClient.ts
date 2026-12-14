@@ -1,4 +1,4 @@
-import type { AnalyzeListingsResponse, ListingData } from '../shared/types';
+import type { AiStatus, AnalyzeListingsResponse, BackendAiMode, ListingData } from '../shared/types';
 
 export class ApiError extends Error {
   constructor(
@@ -71,6 +71,19 @@ export class ApiClient {
     return this.request('/api/v1/meta', { method: 'GET' });
   }
 
+  async aiStatus(): Promise<AiStatus> {
+    return this.request('/api/v1/ai/status', { method: 'GET' });
+  }
+
+  async aiWarmup(): Promise<AiStatus> {
+    return this.request('/api/v1/ai/warmup', { method: 'POST' });
+  }
+
+  /** Only accepted by the LowBaller service on this PC. The key is sent once and never stored in the extension. */
+  async updateAiSettings(body: { mode?: BackendAiMode; anthropicApiKey?: string; removeAnthropicApiKey?: boolean }): Promise<AiStatus> {
+    return this.request('/api/v1/ai/settings', { method: 'PUT', body: JSON.stringify(body) });
+  }
+
   private async request<T>(path: string, init: RequestInit): Promise<T> {
     if (this.options.now() < this.circuitOpenUntil) {
       throw new ApiError('Backend vorübergehend nicht erreichbar (Circuit Breaker offen).', false);
@@ -111,7 +124,7 @@ export class ApiClient {
       });
       if (!response.ok) {
         const retryable = response.status >= 500 || response.status === 429;
-        throw new ApiError(`Backend antwortete mit HTTP ${response.status}.`, retryable);
+        throw new ApiError(await problemText(response) ?? `Backend antwortete mit HTTP ${response.status}.`, retryable);
       }
       return (await response.json()) as T;
     } catch (error) {
@@ -123,5 +136,15 @@ export class ApiClient {
     } finally {
       clearTimeout(timer);
     }
+  }
+}
+
+/** The "detail" or first validation message of an RFC 7807 problem response, if there is one. */
+async function problemText(response: Response): Promise<string | null> {
+  try {
+    const problem = (await response.json()) as { detail?: string; errors?: Record<string, string[]> };
+    return problem.detail ?? Object.values(problem.errors ?? {})[0]?.[0] ?? null;
+  } catch {
+    return null;
   }
 }

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { CONDITION_LABELS, formatDate, formatDateTime, formatEuro, formatPercent, PRICE_TYPE_LABELS } from '../../shared/format';
 import { classify, computeDeviation, RATING_LABELS, RATING_STYLES } from '../../shared/rating';
 import type { RatingThresholds } from '../../shared/settings';
-import type { ListingAnalysis, WeightedComparable } from '../../shared/types';
+import type { BundleItem, DeviceSpecs, ListingAnalysis, WeightedComparable } from '../../shared/types';
 import type { ListingStore } from '../store';
 
 interface PanelProps {
@@ -75,7 +75,9 @@ function ComparableRow({ comparable }: { comparable: WeightedComparable }) {
         )}
         <div className="text-[10px] text-slate-500">
           {listing.url ? listing.source : `${listing.source} – keine Quelle (simuliert)`}
-          {listing.similarity != null && listing.similarity < 0.95 && ` · ähnliches Produkt (${Math.round(listing.similarity * 100)} %)`}
+          {comparable.match
+            ? ` · ${comparable.match}`
+            : listing.similarity != null && listing.similarity < 0.95 && ` · ähnliches Produkt (${Math.round(listing.similarity * 100)} %)`}
         </div>
       </td>
       <td className="py-1.5 pr-2">{PRICE_TYPE_LABELS[listing.priceType] ?? listing.priceType}</td>
@@ -87,11 +89,83 @@ function ComparableRow({ comparable }: { comparable: WeightedComparable }) {
   );
 }
 
+const formatStorage = (gb: number) => (gb >= 1024 && gb % 1024 === 0 ? `${gb / 1024} TB` : `${gb} GB`);
+
+/** Configuration of a laptop or PC, one row per component. */
+export function SpecRows({ specs }: { specs: DeviceSpecs }) {
+  const withScore = (name?: string, score?: number, source?: string) =>
+    name && (score != null ? `${name} · Leistung ${Math.round(score)} (${source ?? 'Blender Open Data'})` : `${name} · Leistung unbekannt`);
+  const rows: [string, string | undefined][] = [
+    ['Prozessor', withScore(specs.cpu, specs.cpuScore, specs.cpuScoreSource)],
+    ['Grafik', withScore(specs.gpu, specs.gpuScore, specs.gpuScoreSource)],
+    ['Arbeitsspeicher', specs.ramGb != null ? `${specs.ramGb} GB` : undefined],
+    ['Speicher', specs.storageGb != null ? formatStorage(specs.storageGb) : undefined],
+    ['Display', specs.displayInches != null ? `${String(specs.displayInches).replace('.', ',')} Zoll${specs.refreshRateHz ? `, ${specs.refreshRateHz} Hz` : ''}` : undefined],
+  ];
+  return (
+    <>
+      {rows.filter(([, value]) => value).map(([label, value]) => (
+        <Fragment key={label}>
+          <dt className="text-slate-500">{label}</dt>
+          <dd>{value}</dd>
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
+const BUNDLE_KIND_LABELS: Record<string, string> = {
+  Main: 'Hauptprodukt',
+  Product: 'Produkt',
+  Accessory: 'Zubehör',
+  Game: 'Spiel',
+  Unspecified: 'unbestimmt',
+};
+
+/** Breakdown of a combination offer: every part with its own value; the market value is the sum. */
+export function BundleTable({ items, total }: { items: BundleItem[]; total?: number | undefined }) {
+  return (
+    <table className="w-full text-left text-xs" aria-label="Bestandteile des Kombi-Angebots">
+      <thead className="text-slate-500">
+        <tr>
+          <th className="py-1 pr-2 font-medium">Bestandteil</th>
+          <th className="py-1 pr-2 font-medium">Art</th>
+          <th className="py-1 pr-2 text-right font-medium">Einzelwert</th>
+          <th className="py-1 text-right font-medium">Summe</th>
+        </tr>
+      </thead>
+      <tbody>
+        {items.map((item) => (
+          <tr key={`${item.kind}-${item.name}`} className={`border-t border-slate-100 dark:border-slate-800 ${item.totalValue == null ? 'text-slate-400 dark:text-slate-500' : ''}`}>
+            <td className="py-1.5 pr-2">
+              {item.quantity > 1 ? `${item.quantity}× ` : ''}{item.name}
+              {(item.note || item.searchQuery) && (
+                <div className="text-[10px] text-slate-500">
+                  {item.note ?? `Suche: ${item.searchQuery}`}
+                  {item.confidenceScore != null && item.kind !== 'Main' && ` · Konfidenz ${item.confidenceScore} %`}
+                </div>
+              )}
+            </td>
+            <td className="py-1.5 pr-2">{BUNDLE_KIND_LABELS[item.kind] ?? item.kind}</td>
+            <td className="py-1.5 pr-2 text-right">{item.unitValue != null ? formatEuro(item.unitValue) : '–'}</td>
+            <td className="py-1.5 text-right font-medium">{item.totalValue != null ? formatEuro(item.totalValue) : 'nicht bewertet'}</td>
+          </tr>
+        ))}
+        <tr className="border-t-2 border-slate-300 font-semibold dark:border-slate-600">
+          <td className="py-1.5 pr-2" colSpan={3}>Marktwert des Kombi-Angebots</td>
+          <td className="py-1.5 text-right">{formatEuro(total)}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
 function PanelBody({ analysis, thresholds }: { analysis: ListingAnalysis; thresholds: RatingThresholds }) {
   const { valuation, product, negotiation } = analysis;
   const rating = classify(analysis, thresholds);
   const deviation = computeDeviation(analysis.askingPrice, valuation?.estimatedMarketValue);
   const estimated = analysis.status === 'Analyzed' && valuation?.estimatedMarketValue != null;
+  const isBundle = (analysis.bundle?.length ?? 0) > 0;
 
   return (
     <>
@@ -123,10 +197,20 @@ function PanelBody({ analysis, thresholds }: { analysis: ListingAnalysis; thresh
             <Metric label="Angebotspreis" value={formatEuro(analysis.askingPrice)} hint={deviation != null ? `${formatPercent(deviation)} zum Marktwert` : undefined} />
             <Metric label="Bewertung" value={<span className={`inline-block rounded-full border px-2 py-0.5 text-sm ${RATING_STYLES[rating]}`}>{RATING_LABELS[rating]}</span>} />
             <Metric label="Konfidenz" value={`${valuation.confidenceScore} %`} hint="Heuristischer Score, keine Wahrscheinlichkeit" />
-            <Metric label="Vergleichspreise" value={valuation.sampleSize} hint={`${valuation.soldSampleSize} verkauft · ${valuation.activeListingSampleSize} Angebote`} />
+            <Metric
+              label="Vergleichspreise"
+              value={valuation.sampleSize}
+              hint={`${isBundle ? 'Hauptprodukt: ' : ''}${valuation.soldSampleSize} verkauft · ${valuation.activeListingSampleSize} Angebote`}
+            />
           </div>
           <RangeBar lower={valuation.lowerMarketValue!} upper={valuation.upperMarketValue!} estimate={valuation.estimatedMarketValue!} asking={analysis.askingPrice} />
         </>
+      )}
+
+      {estimated && isBundle && (
+        <Section title="Kombi-Angebot">
+          <BundleTable items={analysis.bundle!} total={valuation?.estimatedMarketValue} />
+        </Section>
       )}
 
       {negotiation && (
@@ -142,8 +226,10 @@ function PanelBody({ analysis, thresholds }: { analysis: ListingAnalysis; thresh
 
       <Section title="Erkanntes Produkt">
         <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+          {product.manufacturer && (<><dt className="text-slate-500">Marke</dt><dd>{product.manufacturer}</dd></>)}
           <dt className="text-slate-500">Modell</dt>
-          <dd>{product.model ?? '–'}{product.storageGb ? ` · ${product.storageGb >= 1024 ? `${product.storageGb / 1024} TB` : `${product.storageGb} GB`}` : ''}</dd>
+          <dd>{product.model ?? '–'}{product.edition ? ` ${product.edition}` : ''}{product.storageGb ? ` · ${product.storageGb >= 1024 ? `${product.storageGb / 1024} TB` : `${product.storageGb} GB`}` : ''}</dd>
+          {product.specs && <SpecRows specs={product.specs} />}
           <dt className="text-slate-500">Zustand</dt>
           <dd>{CONDITION_LABELS[product.condition] ?? product.condition}</dd>
           {product.color && (<><dt className="text-slate-500">Farbe</dt><dd>{product.color}</dd></>)}

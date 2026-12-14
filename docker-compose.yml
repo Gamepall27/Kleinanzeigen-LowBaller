@@ -25,6 +25,7 @@ services:
       Ai__Anthropic__MaxWebSearches: ${ANTHROPIC_MAX_WEB_SEARCHES:-5}
       EBAY_CLIENT_ID: ${EBAY_CLIENT_ID:-}
       EBAY_CLIENT_SECRET: ${EBAY_CLIENT_SECRET:-}
+      EBAY_FAKE_API: ${EBAY_FAKE_API:-false}
       MarketData__CacheDuration: ${MARKETDATA_CACHE_DURATION:-06:00:00}
       RateLimiting__PermitLimit: ${RATE_LIMIT_PER_MINUTE:-120}
       Cors__AllowedOrigins__0: ${CORS_ALLOWED_ORIGIN:-}

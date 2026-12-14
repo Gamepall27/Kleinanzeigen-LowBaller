@@ -174,8 +174,27 @@ public sealed class ProductIdentificationServiceTests
     [Fact]
     public async Task Detects_multiple_products()
     {
-        var result = await _service.IdentifyAsync(TestData.Listing("iPhone 13 und iPad Air 5 Paket"), CancellationToken.None);
+        var result = await _service.IdentifyAsync(TestData.Listing("iPhone 13 iPad Air 5 Paket"), CancellationToken.None);
         Assert.True(result.HasMultipleProducts);
+    }
+
+    [Fact]
+    public async Task Products_joined_by_und_are_split_with_the_first_one_as_main_product()
+    {
+        var result = await _service.IdentifyAsync(TestData.Listing("iPhone 13 und iPad Air 5 Paket"), CancellationToken.None);
+
+        Assert.Equal("apple-iphone-13", result.CatalogId);
+        Assert.Contains("iPad Air 5", Assert.Single(result.BundleComponents).Name, StringComparison.Ordinal);
+        Assert.False(result.HasMultipleProducts);
+    }
+
+    [Fact]
+    public async Task Several_accessories_for_a_device_are_not_the_device()
+    {
+        var result = await _service.IdentifyAsync(TestData.Listing("Hülle + Panzerglas iPhone 13"), CancellationToken.None);
+
+        Assert.True(result.IsAccessoryOnly);
+        Assert.NotEqual("apple-iphone-13", result.CatalogId);
     }
 
     [Fact]
@@ -216,5 +235,58 @@ public sealed class ProductIdentificationServiceTests
 
         Assert.False(result.IsIdentified);
         Assert.Null(result.VariantKey);
+    }
+
+    [Fact]
+    public async Task Two_catalog_products_joined_as_a_bundle_stay_certain_enough_to_be_valued()
+    {
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(TestData.Listing("Xbox Series X + PS5"), CancellationToken.None);
+
+        Assert.Equal("Xbox Series X", result.Model);
+        Assert.Single(result.BundleComponents);
+        Assert.False(result.HasMultipleProducts);
+        Assert.True(result.Confidence >= 0.6, $"confidence {result.Confidence}");
+    }
+
+    [Fact]
+    public async Task A_catalog_product_in_a_further_part_is_not_the_main_product()
+    {
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(TestData.Listing("Dyson V11 + iPhone 13 128GB"), CancellationToken.None);
+
+        Assert.NotEqual("apple-iphone-13", result.CatalogId);
+        Assert.Equal("Dyson V11", result.SearchQuery);
+        Assert.Null(result.StorageGb);
+        Assert.Equal("iPhone 13 128GB", Assert.Single(result.BundleComponents).Name);
+    }
+
+    [Theory]
+    [InlineData("OVP + iPhone 13 128GB", "apple-iphone-13", null)]
+    [InlineData("2 Controller + Xbox Series X", "microsoft-xbox-series-x", "2 Controller")]
+    public async Task A_product_after_an_extra_is_the_main_product_and_not_also_a_part(string title, string catalogId, string? part)
+    {
+        var result = await TestData.CreateIdentificationService().IdentifyAsync(TestData.Listing(title), CancellationToken.None);
+
+        Assert.Equal(catalogId, result.CatalogId);
+        if (part is null)
+        {
+            Assert.Empty(result.BundleComponents);
+        }
+        else
+        {
+            var component = Assert.Single(result.BundleComponents);
+            Assert.Equal("Controller", component.Name);
+            Assert.Equal(2, component.Quantity);
+            Assert.Equal("Xbox Series Controller", component.SearchQuery);
+        }
+    }
+
+    [Fact]
+    public async Task A_plus_model_in_a_bundle_keeps_its_variant()
+    {
+        var result = await _service.IdentifyAsync(TestData.Listing("Samsung Galaxy S24+ 256GB + Galaxy Watch 6"), CancellationToken.None);
+
+        Assert.Equal("samsung-galaxy-s24-plus", result.CatalogId);
+        Assert.True(result.Confidence >= 0.6, $"confidence {result.Confidence}");
+        Assert.Equal("Galaxy Watch 6", Assert.Single(result.BundleComponents).Name);
     }
 }
