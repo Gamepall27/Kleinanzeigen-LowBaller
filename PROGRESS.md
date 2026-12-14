@@ -44,3 +44,15 @@
 | Simulator standardmäßig aus | ✅ | Wird bei echten Schlüsseln automatisch abgeschaltet |
 | Live-Test gegen eBay | ✅ | 12.12.2026 mit Production-Keyset: Anmeldung, Suche und Bewertung mit echten Angeboten (Katalogprodukte und ein per Qwen erkanntes Produkt) |
 | Live-Test gegen Anthropic | ⏳ | Ohne Schlüssel nicht möglich; Parser und Logik sind per Unit-Test abgedeckt |
+
+## Microsoft-Edge-Version (Dezember 2026)
+
+| Punkt | Status | Anmerkung |
+|---|---|---|
+| Edge-Build (`npm run build:edge`) | ✅ | `dist-edge/` zum Laden und `release/lowballer-edge-<version>.zip` für das Partner Center |
+| Chrome-Paket (`npm run build:chrome`) | ✅ | Gleiches Verfahren für den Chrome Web Store |
+| Code-Anpassungen | ✅ | Keine nötig: Edge unterstützt Manifest V3 und `chrome.*`-APIs; Manifest wird pro Ziel angepasst |
+| CI | ✅ | Lädt Chrome- und Edge-Build als getrennte Artefakte hoch |
+| Ladetest | ✅ | `dist-edge` in Chromium geladen: Service Worker startet, Badge erscheint, Einstellungsseite öffnet |
+| Test in echtem Edge | ⏳ | Im Cloud-Container kein Edge verfügbar; manuell laden (siehe README) |
+| Veröffentlichung im Edge-Add-ons-Store | ⏳ | Braucht Partner-Center-Konto, Datenschutzerklärung und öffentliches Backend |

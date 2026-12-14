@@ -7,6 +7,8 @@ TestResults/
 # Node
 node_modules/
 extension/dist/
+extension/dist-*/
+extension/release/
 extension/coverage/
 *.log
 
