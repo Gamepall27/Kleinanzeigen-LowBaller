@@ -1,6 +1,6 @@
 # Kleinanzeigen LowBaller
 
-Chrome-Erweiterung für [kleinanzeigen.de](https://www.kleinanzeigen.de), die Produkte in Anzeigen erkennt, ihren Gebrauchtmarktwert statistisch schätzt und das Ergebnis direkt neben dem Angebotspreis anzeigt – inklusive Preisspanne, Konfidenz, Vergleichsdaten und Verhandlungsempfehlung.
+Browser-Erweiterung für Google Chrome und Microsoft Edge für [kleinanzeigen.de](https://www.kleinanzeigen.de), die Produkte in Anzeigen erkennt, ihren Gebrauchtmarktwert statistisch schätzt und das Ergebnis direkt neben dem Angebotspreis anzeigt – inklusive Preisspanne, Konfidenz, Vergleichsdaten und Verhandlungsempfehlung.
 
 > **Status: Phase 1 (MVP) + dynamische Analyse.** Vergleichspreise kommen aus echten Quellen: der offiziellen **eBay Browse API** und einer **KI-Websuche (Claude)**, deren Quellen-Links gegen die Suchergebnisse geprüft werden. Produkte außerhalb des Katalogs erkennt Claude oder sie werden über einen Suchbegriff aus dem Titel verglichen; ähnliche Produkte und andere Konfigurationen fließen mit geringerem Gewicht ein. Ohne Zugangsdaten gibt es keine Schätzung (der Simulator ist nur noch für Entwicklung und Tests da). Siehe [Echte Marktdaten einrichten](#echte-marktdaten-einrichten), [PROGRESS.md](PROGRESS.md) und [ROADMAP.md](ROADMAP.md).
 
@@ -23,7 +23,7 @@ Chrome-Erweiterung für [kleinanzeigen.de](https://www.kleinanzeigen.de), die Pr
 ## Architektur in Kürze
 
 ```
-extension/   Chrome-Erweiterung (TypeScript strict, Manifest V3, React, Vite, Tailwind)
+extension/   Browser-Erweiterung für Chrome und Edge (TypeScript strict, Manifest V3, React, Vite, Tailwind)
   src/content/      Content Script: Selektoren, Extraktion, Scanner, Badge + Analysefenster (Shadow DOM)
   src/background/   Service Worker: API-Client, Batching, Cache
   src/popup, options  Einstellungen
@@ -44,7 +44,7 @@ Details und Begründungen: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 - [.NET SDK 10](https://dotnet.microsoft.com/download) **oder** Docker Desktop
 - Node.js 22 (für den Build der Erweiterung)
-- Google Chrome (oder ein anderer Chromium-Browser) ab Version 120
+- Google Chrome oder Microsoft Edge (oder ein anderer Chromium-Browser) ab Version 120
 
 ### 1. Backend starten
 
@@ -72,7 +72,19 @@ npm install
 npm run build
 ```
 
-Dann in Chrome `chrome://extensions` öffnen, oben rechts den **Entwicklermodus** aktivieren, **„Entpackte Erweiterung laden“** wählen und den Ordner `extension/dist` auswählen.
+**Chrome:** Dann `chrome://extensions` öffnen, oben rechts den **Entwicklermodus** aktivieren, **„Entpackte Erweiterung laden“** wählen und den Ordner `extension/dist` auswählen.
+
+**Microsoft Edge:**
+
+```bash
+cd extension
+npm install
+npm run build:edge
+```
+
+Das erzeugt den Ordner `extension/dist-edge` und das Paket `extension/release/lowballer-edge-<version>.zip`. Dann in Edge `edge://extensions` öffnen, links (bzw. unten links) **„Entwicklermodus“** einschalten, **„Entpackte Erweiterung laden“** wählen und den Ordner `extension/dist-edge` auswählen. Edge zeigt beim Start gelegentlich einen Hinweis zu Erweiterungen im Entwicklermodus; der lässt sich schließen. Das Symbol erscheint unter dem Puzzle-Symbol in der Symbolleiste und kann dort angeheftet werden.
+
+Edge basiert auf Chromium und führt Manifest V3 sowie die `chrome.*`-APIs unverändert aus. Der Code ist deshalb für beide Browser identisch; nur das Manifest wird pro Ziel angepasst (siehe [`extension/scripts/package.mjs`](extension/scripts/package.mjs)). Backend-URL, Berechtigungen und Einstellungen funktionieren in Edge genauso wie in Chrome.
 
 ### 3. Benutzen
 
@@ -165,10 +177,13 @@ npm run typecheck
 npm test                    # Vitest + jsdom
 npm run dev                 # Watch-Build für Seiten und Service Worker
 npm run build               # Typecheck + Produktionsbuild nach dist/
+npm run build:edge          # Build + Edge-Paket: dist-edge/ und release/lowballer-edge-<version>.zip
+npm run build:chrome        # Build + Chrome-Paket: dist-chrome/ und release/lowballer-chrome-<version>.zip
 
 # End-to-End-Smoke-Test (Backend muss laufen; nutzt eine synthetische Kleinanzeigen-Seite)
 npx playwright install chromium   # einmalig, oder CHROME_PATH auf eine Chrome-Installation setzen
 npm run e2e
+EXTENSION_DIR=dist-edge npm run e2e   # dasselbe mit dem Edge-Build
 ```
 
 **Kleinanzeigen-Selektoren** liegen ausschließlich in [`extension/src/content/selectors.ts`](extension/src/content/selectors.ts). Ändert Kleinanzeigen das Markup, wird dort und in den HTML-Fixtures unter `extension/src/test/fixtures/` angepasst.
@@ -202,7 +217,7 @@ Zugangsdaten gehören ausschließlich in die Server-Konfiguration (Umgebungsvari
 
 ## Rechtliches und Datenschutz
 
-Offene Fragen zu Nutzungsbedingungen, DSGVO und Chrome Web Store sind in [docs/LEGAL_AND_PRIVACY.md](docs/LEGAL_AND_PRIVACY.md) dokumentiert. Es wird keine Konformität behauptet, die nicht geprüft wurde.
+Offene Fragen zu Nutzungsbedingungen, DSGVO, Chrome Web Store und Edge-Add-ons-Store sind in [docs/LEGAL_AND_PRIVACY.md](docs/LEGAL_AND_PRIVACY.md) dokumentiert. Es wird keine Konformität behauptet, die nicht geprüft wurde.
 
 ## Lizenz
 

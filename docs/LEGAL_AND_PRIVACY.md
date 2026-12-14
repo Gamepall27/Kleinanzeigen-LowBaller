@@ -23,6 +23,13 @@ Dieses Dokument sammelt offene Punkte. Es ist **keine Rechtsberatung** und behau
 - Kein Remote-Code: erfüllt (alles gebündelt, strikte CSP).
 - Für eine produktive Backend-URL muss die Host-Berechtigung fest im Manifest stehen oder optional angefragt werden (derzeit optional).
 
+## Microsoft Edge Add-ons
+
+- Veröffentlichung über das Microsoft Partner Center (kostenloses Entwicklerkonto). Hochgeladen wird `extension/release/lowballer-edge-<version>.zip` aus `npm run build:edge`; `manifest.json` liegt im Wurzelverzeichnis des Archivs.
+- Gefordert sind wie im Chrome Web Store eine Datenschutzerklärung (Pflicht, da Anzeigendaten an ein Backend gehen), Begründungen der Berechtigungen, Store-Beschreibung, Screenshots und ein Logo (mindestens 300 × 300 px). Die Prüfung durch Microsoft dauert in der Regel einige Werktage.
+- Markenrechtliche Prüfung des Namens („Kleinanzeigen“) gilt genauso für den Edge-Store.
+- Eine Backend-URL auf `localhost` ist für den Store-Einsatz ungeeignet; vor Veröffentlichung braucht es ein öffentlich erreichbares Backend.
+
 ## Marktdatenquellen
 
 - Nur dokumentierte, autorisierte Schnittstellen. Vor Anbindung jeweils Lizenz- und Nutzungsbedingungen prüfen (Anzeigepflichten, Caching-Dauer, kommerzielle Nutzung, Verlinkung).
