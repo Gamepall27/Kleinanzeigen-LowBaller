@@ -52,10 +52,16 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build:fast
+      - run: node scripts/package.mjs chrome
+      - run: node scripts/package.mjs edge
       - uses: actions/upload-artifact@v4
         with:
-          name: lowballer-extension
-          path: extension/dist
+          name: lowballer-extension-chrome
+          path: extension/dist-chrome
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lowballer-extension-edge
+          path: extension/dist-edge
 
   docker:
     name: Docker image

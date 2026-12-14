@@ -4,12 +4,14 @@
  * clicks a badge and takes screenshots. Requires a running backend on http://localhost:5080.
  *
  *   npm run build && node scripts/e2e-smoke.mjs [output-dir]
+ *
+ * EXTENSION_DIR tests another unpacked build, e.g. EXTENSION_DIR=dist-edge after npm run build:edge.
  */
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 
-const extensionPath = resolve(import.meta.dirname, '..', 'dist');
+const extensionPath = resolve(import.meta.dirname, '..', process.env.EXTENSION_DIR ?? 'dist');
 const outDir = resolve(process.argv[2] ?? 'e2e-output');
 mkdirSync(outDir, { recursive: true });
 
