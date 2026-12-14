@@ -154,21 +154,19 @@ public sealed class OllamaProductExtractionProviderTests
     }
 
     [Fact]
-    public async Task Recognition_and_estimates_share_the_concurrency_limit_and_queueing_does_not_time_out()
+    public async Task Recognition_and_estimates_share_the_concurrency_limit()
     {
         var options = Options.Create(new OllamaOptions
         {
             BaseUrl = new Uri("http://ollama.test:11434/"),
             MaxConcurrentRequests = 1,
-            RequestTimeout = TimeSpan.FromSeconds(1),
         });
         using var gate = new OllamaRequestGate(options);
-        var handler = new SlowHandler(TimeSpan.FromMilliseconds(400));
+        var handler = new SlowHandler(TimeSpan.FromMilliseconds(50));
         var recognition = new OllamaProductExtractionProvider(new SingleClientFactory(handler), options, gate, NullLogger<OllamaProductExtractionProvider>.Instance);
         var estimator = new OllamaComponentScoreEstimator(new SingleClientFactory(handler), options, gate, NullLogger<OllamaComponentScoreEstimator>.Instance);
         (string, double)[] references = [("A", 10), ("B", 20), ("C", 30)];
 
-        // Four requests of 400 ms one after the other take longer than the timeout of a single request.
         await Task.WhenAll(
             recognition.ExtractAsync(Listing, Catalog, CancellationToken.None),
             estimator.EstimateAsync(LowBaller.Application.Valuation.ComponentKind.Graphics, "X 1", true, references, CancellationToken.None),
@@ -177,6 +175,24 @@ public sealed class OllamaProductExtractionProviderTests
 
         Assert.Equal(4, handler.Requests);
         Assert.Equal(1, handler.MaximumConcurrent);
+    }
+
+    [Fact]
+    public async Task Queueing_does_not_count_towards_the_request_timeout()
+    {
+        var timeout = TimeSpan.FromSeconds(1);
+        using var gate = new OllamaRequestGate(Options.Create(new OllamaOptions { MaxConcurrentRequests = 1, RequestTimeout = timeout }));
+        var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // The first request ignores its own timeout and keeps the only slot for longer than the timeout.
+        var first = gate.RunAsync(_ => release.Task, CancellationToken.None);
+        var second = gate.RunAsync(token => Task.FromResult(token.IsCancellationRequested), CancellationToken.None);
+        await Task.Delay(timeout * 1.5);
+        Assert.False(second.IsCompleted);
+        release.SetResult(true);
+
+        await first;
+        Assert.False(await second);
     }
 
     private static ServiceProvider BuildServices(Dictionary<string, string?> settings)
