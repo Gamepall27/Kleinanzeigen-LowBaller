@@ -94,7 +94,7 @@ var
   ServerAddress: String;
   ResultNote: String;
 
-function GetPhysicallyInstalledSystemMemory(var TotalMemoryInKilobytes: Int64): BOOL;
+function GetPhysicallyInstalledSystemMemory(var TotalMemoryInKilobytes: Int64): Integer;
   external 'GetPhysicallyInstalledSystemMemory@kernel32.dll stdcall';
 
 function Way(): Integer;
@@ -208,9 +208,12 @@ begin
   if (CurPageID = WayPage.ID) and (Way() = WayLOCAL) then
   begin
     Memory := 0;
-    if GetPhysicallyInstalledSystemMemory(Memory) and (Memory < 8 * 1024 * 1024) then
-      Result := MsgBox('Dieser PC hat weniger als 8 GB Arbeitsspeicher. Die lokale KI wird dann sehr langsam oder läuft gar nicht.' + #13#10#13#10 +
-        'Trotzdem fortfahren?', mbConfirmation, MB_YESNO) = IDYES;
+    if GetPhysicallyInstalledSystemMemory(Memory) <> 0 then
+    begin
+      if Memory < 8 * 1024 * 1024 then
+        Result := MsgBox('Dieser PC hat weniger als 8 GB Arbeitsspeicher. Die lokale KI wird dann sehr langsam oder läuft gar nicht.' + #13#10#13#10 +
+          'Trotzdem fortfahren?', mbConfirmation, MB_YESNO) = IDYES;
+    end;
   end;
 
   if (CurPageID = KeyPage.ID) and UsesAnthropic() then
