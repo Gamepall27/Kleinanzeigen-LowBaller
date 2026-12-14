@@ -28,10 +28,13 @@ jobs:
       - run: dotnet build --no-restore -c Release
       - run: dotnet test --no-build -c Release --logger "trx" --results-directory TestResults
       - uses: actions/upload-artifact@v4
+        # Artefakte sind Komfort, kein Testergebnis: ein volles Speicherkontingent soll die CI nicht rot machen.
+        continue-on-error: true
         if: always()
         with:
           name: backend-test-results
           path: backend/TestResults
+          retention-days: 7
 
   extension:
     name: Browser extension
@@ -55,13 +58,19 @@ jobs:
       - run: node scripts/package.mjs chrome
       - run: node scripts/package.mjs edge
       - uses: actions/upload-artifact@v4
+        # Artefakte sind Komfort, kein Testergebnis: ein volles Speicherkontingent soll die CI nicht rot machen.
+        continue-on-error: true
         with:
           name: lowballer-extension-chrome
           path: extension/dist-chrome
+          retention-days: 14
       - uses: actions/upload-artifact@v4
+        # Artefakte sind Komfort, kein Testergebnis: ein volles Speicherkontingent soll die CI nicht rot machen.
+        continue-on-error: true
         with:
           name: lowballer-extension-edge
           path: extension/dist-edge
+          retention-days: 14
 
   docker:
     name: Docker image
