@@ -226,7 +226,7 @@ Offene Fragen zu Nutzungsbedingungen, DSGVO, Chrome Web Store und Edge-Add-ons-S
 Kurz für Nutzer und Forks:
 
 - **Eigene Schlüssel:** Das Repository enthält keine Zugangsdaten. Jeder braucht einen eigenen eBay-Developer-Account bzw. Anthropic-Key und hält sich an deren Bedingungen (u. a. Caching-Grenzen, Quellenangabe/Verlinkung, keine Weitergabe der Schlüssel).
-- **Datenfluss:** Bei einer Analyse schickt die Erweiterung Titel, Beschreibung, Preis und Anzeigendetails an das eingestellte Backend. Ist Claude konfiguriert, gehen diese Texte an die Anthropic API; mit Ollama bleiben sie auf dem eigenen Rechner. Verkäufername, Standort, Telefonnummer und Bilder werden nicht übertragen.
+- **Datenfluss:** Bei einer Analyse schickt die Erweiterung Titel, Beschreibung, Preis und Anzeigendetails an das eingestellte Backend. Ist Claude konfiguriert, gehen diese Texte an die Anthropic API; mit Ollama bleiben sie auf dem eigenen Rechner. Die eigenen Felder für Verkäufername, Standort, Telefonnummer und Bilder werden nicht ausgelesen. Steht so etwas aber im Freitext der Beschreibung, geht es mit ans Backend und ggf. an Anthropic; eine Filterung findet derzeit nicht statt.
 - **Kleinanzeigen:** Die Erweiterung liest nur die gerade angezeigte Seite, standardmäßig erst nach Klick, und stellt keine zusätzlichen Anfragen an Kleinanzeigen. Ob die Nutzung mit den Kleinanzeigen-Nutzungsbedingungen vereinbar ist, ist nicht geprüft.
 
 ## Sicherheit
