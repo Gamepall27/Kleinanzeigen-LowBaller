@@ -229,6 +229,10 @@ Kurz für Nutzer und Forks:
 - **Datenfluss:** Bei einer Analyse schickt die Erweiterung Titel, Beschreibung, Preis und Anzeigendetails an das eingestellte Backend. Ist Claude konfiguriert, gehen diese Texte an die Anthropic API; mit Ollama bleiben sie auf dem eigenen Rechner. Die eigenen Felder für Verkäufername, Standort, Telefonnummer und Bilder werden nicht ausgelesen. Steht so etwas aber im Freitext der Beschreibung, geht es mit ans Backend und ggf. an Anthropic; eine Filterung findet derzeit nicht statt.
 - **Kleinanzeigen:** Die Erweiterung liest nur die gerade angezeigte Seite, standardmäßig erst nach Klick, und stellt keine zusätzlichen Anfragen an Kleinanzeigen. Ob die Nutzung mit den Kleinanzeigen-Nutzungsbedingungen vereinbar ist, ist nicht geprüft.
 
+## Mitwirken
+
+Beiträge sind willkommen, siehe [CONTRIBUTING.md](CONTRIBUTING.md) und den [Verhaltenskodex](CODE_OF_CONDUCT.md).
+
 ## Sicherheit
 
 Sicherheitslücken bitte nicht als öffentliches Issue melden, sondern wie in [SECURITY.md](SECURITY.md) beschrieben.
