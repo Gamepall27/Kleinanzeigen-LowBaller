@@ -17,7 +17,7 @@ public sealed class AnthropicProductExtractionProvider(AnthropicGateway gateway,
 
     public string Name => "Claude";
 
-    public bool IsEnabled => gateway.Options.IsConfigured && gateway.Options.EnableProductRecognition;
+    public bool IsEnabled => gateway.IsActive && gateway.Options.EnableProductRecognition;
 
     public async Task<AiExtractionResult?> ExtractAsync(
         UntrustedListingText listing,

@@ -1,10 +1,22 @@
 using System.Text.Json.Serialization;
 using LowBaller.Api;
+using LowBaller.Api.Cli;
 using LowBaller.Api.Endpoints;
 using LowBaller.Application;
 using LowBaller.Infrastructure;
+using LowBaller.Infrastructure.Settings;
+
+// "configure": write the settings file and exit (used by the Windows setup).
+if (args is ["configure", .. var configureArgs])
+{
+    return ConfigureCommand.Run(configureArgs, Console.Out, Console.Error);
+}
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Settings changed at runtime (AI mode, Anthropic key) or written by the setup. Last source: wins over the rest.
+var userSettings = builder.Configuration.AddLowBallerUserSettings();
+builder.Services.AddSingleton(userSettings);
 
 // Structured JSON logs in containers (Logging__Format=json), readable console logs otherwise.
 builder.Logging.ClearProviders();
@@ -46,7 +58,11 @@ builder.Services.AddLowBallerInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
+// Malformed request bodies (e.g. an unknown AI mode) are the client's fault: 400, not 500.
+app.UseExceptionHandler(new ExceptionHandlerOptions
+{
+    StatusCodeSelector = exception => exception is BadHttpRequestException badRequest ? badRequest.StatusCode : StatusCodes.Status500InternalServerError,
+});
 app.UseStatusCodePages();
 app.Use(async (context, next) =>
 {
@@ -62,6 +78,7 @@ app.MapHealthChecks("/health");
 app.MapLowBallerApi();
 
 await app.RunAsync().ConfigureAwait(false);
+return 0;
 
 /// <summary>Entry point marker for integration tests.</summary>
 public partial class Program;

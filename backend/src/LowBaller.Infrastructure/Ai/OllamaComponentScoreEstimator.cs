@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using LowBaller.Application.Abstractions;
 using LowBaller.Application.Valuation;
 using Microsoft.Extensions.Logging;
+using LowBaller.Infrastructure.Ai.Runtime;
 using Microsoft.Extensions.Options;
 
 namespace LowBaller.Infrastructure.Ai;
@@ -19,7 +20,8 @@ public sealed class OllamaComponentScoreEstimator(
     IHttpClientFactory httpClientFactory,
     IOptions<OllamaOptions> options,
     OllamaRequestGate gate,
-    ILogger<OllamaComponentScoreEstimator> logger) : IComponentScoreEstimator
+    ILogger<OllamaComponentScoreEstimator> logger,
+    AiStatusService? status = null) : IComponentScoreEstimator
 {
     private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
     {
@@ -40,7 +42,8 @@ public sealed class OllamaComponentScoreEstimator(
 
     private readonly OllamaOptions _options = options.Value;
 
-    public bool IsEnabled => _options.IsConfigured;
+    /// <summary>Only with the local model: in Anthropic mode Ollama is not started for this.</summary>
+    public bool IsEnabled => _options.IsConfigured && (status is null || status.ActiveBackend == AiMode.Local);
 
     public string Name => $"KI-Schätzung, Ollama {_options.Model}";
 
@@ -72,6 +75,11 @@ public sealed class OllamaComponentScoreEstimator(
             keep_alive = _options.KeepAlive,
             options = new { temperature = 0, num_ctx = 4096 },
         };
+
+        if (status is not null)
+        {
+            await status.Ollama.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         try
         {

@@ -12,15 +12,30 @@ namespace LowBaller.IntegrationTests;
 /// </summary>
 public sealed class OfflineApiFactory : WebApplicationFactory<Program>
 {
+    /// <summary>Own settings folder per test run, so tests never touch the real LowBaller settings.</summary>
+    public string DataDirectory { get; } = Path.Combine(Path.GetTempPath(), "lowballer-api-test-" + Guid.NewGuid().ToString("N"));
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("BlenderOpenData:RefreshOnline", "false");
+        builder.UseSetting("LowBaller:DataDirectory", DataDirectory);
+
+        // Real credentials in the environment of a developer machine must not change what the tests see.
         foreach (var name in new[] { "EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET", "ANTHROPIC_API_KEY", "OLLAMA_URL" })
         {
             builder.UseSetting(name, string.Empty);
         }
 
         builder.UseSetting("EBAY_FAKE_API", "false");
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (Directory.Exists(DataDirectory))
+        {
+            Directory.Delete(DataDirectory, recursive: true);
+        }
     }
 }
 

@@ -34,5 +34,62 @@ public sealed class OllamaOptions
     /// <summary>Context window in tokens. Prompt (catalog) plus listing must fit.</summary>
     public int ContextLength { get; set; } = 8192;
 
+    /// <summary>
+    /// Path of an <c>ollama.exe</c> (or <c>ollama</c>) that LowBaller may start itself when nothing answers at
+    /// <see cref="BaseUrl"/>. Set by the Windows setup. Without it LowBaller only uses an Ollama that is already running.
+    /// </summary>
+    public string? ExecutablePath { get; set; }
+
+    /// <summary>Model folder for an Ollama started by LowBaller (<c>OLLAMA_MODELS</c>). Empty: Ollama's default.</summary>
+    public string? ModelsDirectory { get; set; }
+
+    /// <summary>Download the model on first use when it is missing (with progress in the status).</summary>
+    public bool AutoPullModel { get; set; } = true;
+
+    /// <summary>How long a started Ollama may take until it answers.</summary>
+    public TimeSpan StartupTimeout { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>How long loading the model into memory may take (first load from disk can be slow).</summary>
+    public TimeSpan LoadTimeout { get; set; } = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// An Ollama started by LowBaller is stopped again after this long without a request, so GPU and memory are free.
+    /// Empty: same as <see cref="KeepAlive"/>. An Ollama that was already running is never stopped.
+    /// </summary>
+    public TimeSpan? IdleShutdown { get; set; }
+
     public bool IsConfigured => BaseUrl is not null && !string.IsNullOrWhiteSpace(Model);
+
+    /// <summary>True when LowBaller can start Ollama itself.</summary>
+    public bool CanStartProcess => !string.IsNullOrWhiteSpace(ExecutablePath);
+
+    /// <summary>Default address of a local Ollama.</summary>
+    public static Uri DefaultBaseUrl { get; } = new("http://127.0.0.1:11434/");
+
+    /// <summary>Parses Ollama's duration format ("30m", "1h", "90s", "300") for the idle bookkeeping.</summary>
+    public static TimeSpan ParseKeepAlive(string? value)
+    {
+        var fallback = TimeSpan.FromMinutes(5);
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return fallback;
+        }
+
+        var text = value.Trim();
+        var unit = char.ToLowerInvariant(text[^1]);
+        var number = char.IsDigit(unit) ? text : text[..^1];
+        if (!double.TryParse(number, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var amount) || amount < 0)
+        {
+            return fallback;
+        }
+
+        return unit switch
+        {
+            'h' => TimeSpan.FromHours(amount),
+            'm' => TimeSpan.FromMinutes(amount),
+            _ => TimeSpan.FromSeconds(amount),
+        };
+    }
+
+    public TimeSpan EffectiveIdleShutdown => IdleShutdown ?? ParseKeepAlive(KeepAlive);
 }

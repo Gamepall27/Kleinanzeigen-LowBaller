@@ -131,7 +131,7 @@ public sealed class OllamaProductExtractionProviderTests
         var provider = BuildServices(new() { ["OLLAMA_URL"] = "http://arbeit-laptop.example.ts.net:11434", ["OLLAMA_MODEL"] = "qwen3.5:9b" })
             .GetRequiredService<IProductExtractionAiProvider>();
 
-        Assert.IsType<OllamaProductExtractionProvider>(provider);
+        Assert.IsType<OllamaProductExtractionProvider>(Assert.IsType<SelectingProductExtractionProvider>(provider).Current);
         Assert.Equal("Ollama qwen3.5:9b", provider.Name);
         Assert.True(provider.IsEnabled);
     }
@@ -148,9 +148,18 @@ public sealed class OllamaProductExtractionProviderTests
     [Fact]
     public void Dependency_injection_falls_back_to_claude_without_ollama()
     {
+        var provider = BuildServices(new() { ["ANTHROPIC_API_KEY"] = "sk-ant-test-0123456789abcdef" })
+            .GetRequiredService<IProductExtractionAiProvider>();
+
+        Assert.IsType<AnthropicProductExtractionProvider>(Assert.IsType<SelectingProductExtractionProvider>(provider).Current);
+    }
+
+    [Fact]
+    public void Dependency_injection_without_any_ai_disables_recognition()
+    {
         var provider = BuildServices([]).GetRequiredService<IProductExtractionAiProvider>();
 
-        Assert.IsType<AnthropicProductExtractionProvider>(provider);
+        Assert.False(provider.IsEnabled);
     }
 
     [Fact]

@@ -2,12 +2,16 @@ using LowBaller.Application.Abstractions;
 using LowBaller.Application.Valuation;
 using LowBaller.Application.Caching;
 using LowBaller.Infrastructure.Ai;
+using LowBaller.Infrastructure.Ai.Runtime;
 using LowBaller.Infrastructure.Caching;
 using LowBaller.Infrastructure.Catalog;
 using LowBaller.Infrastructure.MarketData;
 using LowBaller.Infrastructure.MarketData.Ebay;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace LowBaller.Infrastructure;
 
@@ -33,6 +37,10 @@ public static class DependencyInjection
 
         services.AddSingleton<ICacheService, DistributedCacheService>();
 
+        // AI mode (auto / local / anthropic). Can be switched while the server runs via the user settings file.
+        services.Configure<AiOptions>(configuration.GetSection(AiOptions.SectionName));
+        services.TryAddSingleton(TimeProvider.System);
+
         // Claude (product recognition + web research). Key from config or ANTHROPIC_API_KEY, server side only.
         services.Configure<AnthropicOptions>(configuration.GetSection(AnthropicOptions.SectionName));
         services.PostConfigure<AnthropicOptions>(options =>
@@ -44,6 +52,8 @@ public static class DependencyInjection
         });
         services.AddSingleton<AnthropicGateway>();
         services.AddSingleton<AnthropicProductExtractionProvider>();
+        services.AddHttpClient(AnthropicConnectionCheck.HttpClientName);
+        services.AddSingleton<AnthropicConnectionCheck>();
 
         // Local model via Ollama (e.g. Qwen), only for product recognition. URL and model from config or
         // OLLAMA_URL / OLLAMA_MODEL. The URL can point to another machine, e.g. over Tailscale.
@@ -60,6 +70,14 @@ public static class DependencyInjection
                 options.Model = model;
             }
 
+            // A local Ollama that LowBaller may start itself (Windows setup), or local mode without an address:
+            // use Ollama's default address on this machine.
+            if (options.BaseUrl is null
+                && (options.CanStartProcess || configuration.GetValue<AiMode?>($"{AiOptions.SectionName}:Mode") == AiMode.Local))
+            {
+                options.BaseUrl = OllamaOptions.DefaultBaseUrl;
+            }
+
             // new Uri(base, "api/chat") drops the last path segment unless the base ends with a slash.
             if (options.BaseUrl is { } baseUrl && !baseUrl.AbsolutePath.EndsWith('/'))
             {
@@ -68,19 +86,23 @@ public static class DependencyInjection
         });
         services.AddHttpClient(OllamaProductExtractionProvider.HttpClientName, client => client.Timeout = Timeout.InfiniteTimeSpan);
         services.AddSingleton<OllamaRequestGate>();
-        services.AddSingleton<OllamaProductExtractionProvider>();
+        services.AddSingleton<IOllamaProcessLauncher, OllamaProcessLauncher>();
+        services.AddSingleton<OllamaRuntime>();
+        services.AddSingleton<AiStatusService>();
+        services.AddSingleton(provider => new OllamaProductExtractionProvider(
+            provider.GetRequiredService<IHttpClientFactory>(),
+            provider.GetRequiredService<IOptions<OllamaOptions>>(),
+            provider.GetRequiredService<OllamaRequestGate>(),
+            provider.GetRequiredService<ILogger<OllamaProductExtractionProvider>>(),
+            provider.GetRequiredService<OllamaRuntime>()));
         services.AddSingleton<IComponentScoreEstimator, OllamaComponentScoreEstimator>();
         services.AddSingleton(ComponentPerformanceIndex.Shared);
         services.Configure<BlenderOpenDataOptions>(configuration.GetSection(BlenderOpenDataOptions.SectionName));
         services.AddHttpClient(BlenderOpenDataRefreshService.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
         services.AddHostedService<BlenderOpenDataRefreshService>();
 
-        // One recognition provider: the local model when configured (free), otherwise Claude.
-        services.AddSingleton<IProductExtractionAiProvider>(provider =>
-        {
-            var ollama = provider.GetRequiredService<OllamaProductExtractionProvider>();
-            return ollama.IsEnabled ? ollama : provider.GetRequiredService<AnthropicProductExtractionProvider>();
-        });
+        // One recognition provider, chosen per request by the AI mode (auto: local model if set up, otherwise Claude).
+        services.AddSingleton<IProductExtractionAiProvider, SelectingProductExtractionProvider>();
         services.AddSingleton<IMarketDataProvider, AnthropicWebResearchMarketDataProvider>();
 
         // eBay Browse API. Credentials from config or EBAY_CLIENT_ID / EBAY_CLIENT_SECRET.

@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using LowBaller.Application.Abstractions;
 using LowBaller.Domain.Products;
 using Microsoft.Extensions.Logging;
+using LowBaller.Infrastructure.Ai.Runtime;
 using Microsoft.Extensions.Options;
 
 namespace LowBaller.Infrastructure.Ai;
@@ -26,14 +27,17 @@ public sealed class OllamaProductExtractionProvider : IProductExtractionAiProvid
     private readonly ILogger<OllamaProductExtractionProvider> _logger;
     private readonly OllamaOptions _options;
     private readonly OllamaRequestGate _gate;
+    private readonly OllamaRuntime? _runtime;
     private string? _systemPrompt;
 
     public OllamaProductExtractionProvider(
         IHttpClientFactory httpClientFactory,
         IOptions<OllamaOptions> options,
         OllamaRequestGate gate,
-        ILogger<OllamaProductExtractionProvider> logger)
+        ILogger<OllamaProductExtractionProvider> logger,
+        OllamaRuntime? runtime = null)
     {
+        _runtime = runtime;
         ArgumentNullException.ThrowIfNull(options);
         _httpClientFactory = httpClientFactory;
         _logger = logger;
@@ -69,6 +73,12 @@ public sealed class OllamaProductExtractionProvider : IProductExtractionAiProvid
             KeepAlive: _options.KeepAlive,
             Options: new ModelOptions(Temperature: 0, NumCtx: _options.ContextLength));
 
+        // Starts Ollama and loads the model on the first request of a session (status shown in the extension).
+        if (_runtime is not null)
+        {
+            await _runtime.EnsureReadyAsync(cancellationToken).ConfigureAwait(false);
+        }
+
         return await _gate.RunAsync(async token =>
         {
             var client = _httpClientFactory.CreateClient(HttpClientName);
@@ -90,6 +100,7 @@ public sealed class OllamaProductExtractionProvider : IProductExtractionAiProvid
                 return null;
             }
 
+            _runtime?.Touch();
             return ProductExtractionPrompt.Parse(StripCodeFence(content));
         }, cancellationToken).ConfigureAwait(false);
     }

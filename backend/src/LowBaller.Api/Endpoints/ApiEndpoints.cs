@@ -34,6 +34,8 @@ public static class ApiEndpoints
             .WithSummary("Version, enabled market data providers and catalog information.")
             .Produces<MetaResponse>();
 
+        api.MapAiEndpoints();
+
         return app;
     }
 
