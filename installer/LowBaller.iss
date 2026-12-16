@@ -301,6 +301,13 @@ var
   Address: String;
 begin
   Result := True;
+  // "Aktualisieren" gewählt (evtl. nach einem Abstecher zu "Neu einrichten"): immer der gespeicherte Weg, nicht das,
+  // was zwischendurch auf den Seiten ausgewählt war.
+  if (CurPageID = UpgradePage.ID) and IsUpdate() then
+  begin
+    WayPage.SelectedValueIndex := StrToIntDef(GetPreviousData('Way', IntToStr(WayLOCAL)), WayLOCAL);
+    ServerAiPage.SelectedValueIndex := StrToIntDef(GetPreviousData('ServerAi', '0'), 0);
+  end;
   if IsUpdate() then
   begin
     if CurPageID <> wpReady then Exit;
