@@ -26,6 +26,19 @@ Chrome und Edge lassen Programme keine Erweiterungen installieren, die nicht im 
 `chrome://extensions` (bzw. `edge://extensions`) öffnen, Entwicklermodus an, „Entpackte Erweiterung laden“, den Ordner oben wählen.
 Weil der Ordner bei Updates gleich bleibt, bleiben ID und Einstellungen der Erweiterung erhalten.
 
+## Neueres Setup von Hand installieren
+
+Das Setup erkennt eine vorhandene Installation und ersetzt sie (gleicher Ordner, kein zweiter Eintrag unter „Apps“).
+Wurde LowBaller schon mit einem Setup ab dieser Version eingerichtet, fragt es zuerst:
+
+- **Aktualisieren und alles so lassen** (Standard): keine weiteren Fragen, Weg, Einstellungen, Keys, Modell und
+  Tailscale-Freigabe bleiben, nur die Dateien werden ersetzt und der Dienst neu gestartet.
+- **Neu einrichten**: der Assistent wie beim ersten Mal. Ein gespeicherter eBay-Zugang ist vorausgefüllt bzw. bleibt, wenn
+  das Secret-Feld leer bleibt; ein gespeicherter Anthropic-Key bleibt ebenso, wenn das Key-Feld leer bleibt.
+
+Bei älteren Installationen (ohne gespeicherten Weg) läuft immer der Assistent, die gespeicherten Keys werden aber genauso
+wiederverwendet.
+
 ## Automatische Updates
 
 Der Dienst `LowBaller` schaut alle 12 Stunden (erstmals 2 Minuten nach dem Start) im neuesten

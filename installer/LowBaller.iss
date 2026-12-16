@@ -90,6 +90,12 @@ const
 
 var
   UpdateMode: Boolean;
+  UpgradePage: TInputOptionWizardPage;
+  HasPreviousWay: Boolean;
+  PreviousVersion: String;
+  StoredEbayClientId: String;
+  HasStoredEbaySecret: Boolean;
+  HasStoredAnthropicKey: Boolean;
   ServiceStopped: Boolean;
   WayPage: TInputOptionWizardPage;
   ServerAiPage: TInputOptionWizardPage;
@@ -103,9 +109,43 @@ var
 function GetPhysicallyInstalledSystemMemory(var TotalMemoryInKilobytes: Int64): Integer;
   external 'GetPhysicallyInstalledSystemMemory@kernel32.dll stdcall';
 
+// Update: still per /UPDATE=1 (Auto-Update) oder im Assistenten "Aktualisieren und alles behalten" gewählt.
 function IsUpdate(): Boolean;
 begin
-  Result := UpdateMode;
+  Result := UpdateMode or (HasPreviousWay and (UpgradePage <> nil) and (UpgradePage.SelectedValueIndex = 0));
+end;
+
+// Wert eines Felds aus settings.json ("Name": "Wert"); die Namen ClientId, ClientSecret und ApiKey kommen dort nur
+// einmal vor. Das Setup läuft als Administrator und darf den Ordner lesen.
+function JsonValue(const Json, Name: String): String;
+var
+  P: Integer;
+  Rest: String;
+begin
+  Result := '';
+  P := Pos('"' + Name + '"', Json);
+  if P = 0 then Exit;
+  Rest := Copy(Json, P + Length(Name) + 2, Length(Json));
+  P := Pos(':', Rest);
+  if P = 0 then Exit;
+  Rest := Trim(Copy(Rest, P + 1, Length(Rest)));
+  if (Length(Rest) = 0) or (Rest[1] <> '"') then Exit;
+  Rest := Copy(Rest, 2, Length(Rest));
+  P := Pos('"', Rest);
+  if P > 0 then Result := Copy(Rest, 1, P - 1);
+end;
+
+// Was eine frühere Installation schon hinterlegt hat: eBay-Zugang und Anthropic-Key werden wiederverwendet.
+procedure ReadStoredSettings();
+var
+  Content: AnsiString;
+  Json: String;
+begin
+  if not LoadStringFromFile(ExpandConstant('{commonappdata}\LowBaller\settings.json'), Content) then Exit;
+  Json := String(Content);
+  StoredEbayClientId := JsonValue(Json, 'ClientId');
+  HasStoredEbaySecret := JsonValue(Json, 'ClientSecret') <> '';
+  HasStoredAnthropicKey := JsonValue(Json, 'ApiKey') <> '';
 end;
 
 function InitializeSetup(): Boolean;
@@ -170,7 +210,21 @@ end;
 
 procedure InitializeWizard();
 begin
-  WayPage := CreateInputOptionPage(wpLicense,
+  HasPreviousWay := GetPreviousData('Way', '') <> '';
+  if not RegQueryStringValue(HKLM64, 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6B0F4C9E-6E0B-4B8E-9E55-1C0B7E2D4A11}_is1', 'DisplayVersion', PreviousVersion) then
+    PreviousVersion := '';
+  ReadStoredSettings();
+
+  // Neueres Setup über eine vorhandene Installation: Standard ist, alles zu behalten und nur die Dateien zu ersetzen.
+  UpgradePage := CreateInputOptionPage(wpLicense,
+    'LowBaller ist schon installiert', 'Installiert: Version ' + PreviousVersion + ', dieses Setup: Version {#AppVersion}',
+    'Das Setup ersetzt die vorhandene Installation. Einstellungen, Keys und das KI-Modell bleiben erhalten.',
+    True, False);
+  UpgradePage.Add('Aktualisieren und alles so lassen, wie es eingerichtet ist (empfohlen)');
+  UpgradePage.Add('Neu einrichten (anderen Weg wählen, gespeicherte Keys werden angeboten)');
+  UpgradePage.SelectedValueIndex := 0;
+
+  WayPage := CreateInputOptionPage(UpgradePage.ID,
     'Wie willst du LowBaller nutzen?', 'Du kannst das später ändern, indem du das Setup erneut ausführst.',
     'LowBaller besteht aus einer Browser-Erweiterung und einem Dienst, der Produkte erkennt (KI) und Marktpreise sucht.',
     True, False);
@@ -192,12 +246,18 @@ begin
     'Anthropic-API-Key', 'Der Key wird verschlüsselt auf diesem PC gespeichert, nur der LowBaller-Dienst kann ihn lesen.',
     'Den Key bekommst du unter console.anthropic.com. Er beginnt mit sk-ant-.');
   KeyPage.Add('API-Key:', True);
+  if HasStoredAnthropicKey then
+    KeyPage.SubCaptionLabel.Caption := 'Es ist bereits ein Key gespeichert. Feld leer lassen, um ihn zu behalten.';
 
   EbayPage := CreateInputQueryPage(KeyPage.ID,
     'eBay-Zugang (optional)', 'Für echte Vergleichspreise aus der eBay Browse API.',
     'Ohne eBay-Zugang findet LowBaller nur mit Anthropic (KI-Websuche) Vergleichspreise. Die Schlüssel gibt es kostenlos unter developer.ebay.com. Felder leer lassen, um das zu überspringen.');
   EbayPage.Add('Client-ID (App ID):', False);
   EbayPage.Add('Client-Secret (Cert ID):', True);
+  if StoredEbayClientId <> '' then
+    EbayPage.Values[0] := StoredEbayClientId;
+  if HasStoredEbaySecret then
+    EbayPage.SubCaptionLabel.Caption := 'Der eBay-Zugang ist bereits gespeichert. Secret leer lassen, um es zu behalten.';
 
   RemotePage := CreateInputQueryPage(EbayPage.ID,
     'Adresse des KI-Servers', 'Der LowBaller-Server, mit dem sich die Erweiterung verbinden soll.',
@@ -216,9 +276,15 @@ end;
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   Result := False;
+  // Die Frage "aktualisieren oder neu einrichten" nur, wenn eine Installation mit gespeichertem Weg da ist.
+  if PageID = UpgradePage.ID then
+  begin
+    Result := UpdateMode or not HasPreviousWay;
+    Exit;
+  end;
   // Update: keine Fragen, alles bleibt wie eingerichtet.
   if IsUpdate() and ((PageID = WayPage.ID) or (PageID = ServerAiPage.ID) or (PageID = KeyPage.ID) or
-     (PageID = EbayPage.ID) or (PageID = RemotePage.ID) or (PageID = wpLicense)) then
+     (PageID = EbayPage.ID) or (PageID = RemotePage.ID) or ((PageID = wpLicense) and UpdateMode)) then
   begin
     Result := True;
     Exit;
@@ -259,7 +325,7 @@ begin
     end;
   end;
 
-  if (CurPageID = KeyPage.ID) and UsesAnthropic() then
+  if (CurPageID = KeyPage.ID) and UsesAnthropic() and not (HasStoredAnthropicKey and (Trim(KeyPage.Values[0]) = '')) then
   begin
     if (Pos('sk-ant-', Trim(KeyPage.Values[0])) <> 1) or (Length(Trim(KeyPage.Values[0])) < 20) then
     begin
@@ -268,7 +334,8 @@ begin
     end;
   end;
 
-  if (CurPageID = EbayPage.ID) and ((Trim(EbayPage.Values[0]) = '') <> (Trim(EbayPage.Values[1]) = '')) then
+  if (CurPageID = EbayPage.ID) and ((Trim(EbayPage.Values[0]) = '') <> (Trim(EbayPage.Values[1]) = '')) and
+     not (HasStoredEbaySecret and (Trim(EbayPage.Values[1]) = '')) then
   begin
     MsgBox('Bitte beide eBay-Felder ausfüllen oder beide leer lassen.', mbError, MB_OK);
     Result := False;
@@ -327,10 +394,13 @@ var
 begin
   if UsesAnthropic() then Mode := 'anthropic' else Mode := 'local';
   Params := 'configure --data-dir "' + DataDir() + '" --mode ' + Mode;
-  if UsesAnthropic() then
+  // Leere Felder ändern nichts: gespeicherte Keys bleiben (configure ändert nur, was übergeben wird).
+  if UsesAnthropic() and (Trim(KeyPage.Values[0]) <> '') then
     Params := Params + ' --anthropic-key-file "' + WriteSecret('a.txt', Trim(KeyPage.Values[0])) + '"';
   if Trim(EbayPage.Values[0]) <> '' then
-    Params := Params + ' --ebay-client-id "' + Trim(EbayPage.Values[0]) + '" --ebay-secret-file "' + WriteSecret('e.txt', Trim(EbayPage.Values[1])) + '"';
+    Params := Params + ' --ebay-client-id "' + Trim(EbayPage.Values[0]) + '"';
+  if Trim(EbayPage.Values[1]) <> '' then
+    Params := Params + ' --ebay-secret-file "' + WriteSecret('e.txt', Trim(EbayPage.Values[1])) + '"';
   if NeedsOllama() then
     Params := Params + ' --ollama-exe "' + ExpandConstant('{app}\ollama\ollama.exe') + '" --ollama-models "' + DataDir() + '\models" --ollama-model {#DefaultModel}';
 
@@ -415,6 +485,8 @@ begin
     // Einstellungen, Keys, Modell und Tailscale-Freigabe bleiben; nur Ollama nachholen, falls es fehlt.
     if NeedsOllama() then InstallOllama();
     if NeedsService() then InstallService();
+    ResultNote := 'LowBaller wurde auf Version {#AppVersion} aktualisiert. Einstellungen und Keys sind geblieben.' + #13#10#13#10 +
+      'Die Erweiterung lädt sich von selbst neu (spätestens nach 10 Minuten oder sobald du das LowBaller-Popup öffnest).';
     Exit;
   end;
 
