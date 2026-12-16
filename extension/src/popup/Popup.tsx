@@ -3,6 +3,7 @@ import type { ClearCacheResult, HealthResult, RequestMessage } from '../shared/m
 import { DEFAULT_SETTINGS, loadSettings, onSettingsChanged, saveSettings, type Settings } from '../shared/settings';
 import { useDarkClass } from '../shared/useDarkClass';
 import { AiSwitch } from './AiSwitch';
+import { UpdateBox } from './UpdateBox';
 
 export function Popup() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -75,6 +76,8 @@ export function Popup() {
         </button>
       </div>
       {cacheInfo && <p className="mt-2 text-xs text-slate-500">{cacheInfo}</p>}
+
+      <UpdateBox />
     </main>
   );
 }

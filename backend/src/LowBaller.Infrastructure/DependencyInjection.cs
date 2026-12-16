@@ -7,6 +7,7 @@ using LowBaller.Infrastructure.Caching;
 using LowBaller.Infrastructure.Catalog;
 using LowBaller.Infrastructure.MarketData;
 using LowBaller.Infrastructure.MarketData.Ebay;
+using LowBaller.Infrastructure.Updates;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -100,6 +101,15 @@ public static class DependencyInjection
         services.Configure<BlenderOpenDataOptions>(configuration.GetSection(BlenderOpenDataOptions.SectionName));
         services.AddHttpClient(BlenderOpenDataRefreshService.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(60));
         services.AddHostedService<BlenderOpenDataRefreshService>();
+
+        // Automatic updates from the GitHub releases; only active in the Windows service (see UpdateEnvironment).
+        services.Configure<UpdateOptions>(configuration.GetSection(UpdateOptions.SectionName));
+        services.TryAddSingleton(new UpdateEnvironment(CanInstall: false, CurrentVersion: "0.0.0"));
+        services.TryAddSingleton<ISetupLauncher, ProcessSetupLauncher>();
+        services.AddHttpClient(GitHubReleaseClient.HttpClientName, client => client.Timeout = TimeSpan.FromMinutes(30));
+        services.AddSingleton<GitHubReleaseClient>();
+        services.AddSingleton<UpdateService>();
+        services.AddHostedService(provider => provider.GetRequiredService<UpdateService>());
 
         // One recognition provider, chosen per request by the AI mode (auto: local model if set up, otherwise Claude).
         services.AddSingleton<IProductExtractionAiProvider, SelectingProductExtractionProvider>();

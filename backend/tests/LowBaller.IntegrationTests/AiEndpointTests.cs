@@ -146,7 +146,7 @@ public sealed class AiEndpointTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    private sealed class RemoteAddressFilter(IPAddress address) : IStartupFilter
+    internal sealed class RemoteAddressFilter(IPAddress address) : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {

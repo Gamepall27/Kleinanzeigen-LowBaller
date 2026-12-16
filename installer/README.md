@@ -26,6 +26,31 @@ Chrome und Edge lassen Programme keine Erweiterungen installieren, die nicht im 
 `chrome://extensions` (bzw. `edge://extensions`) öffnen, Entwicklermodus an, „Entpackte Erweiterung laden“, den Ordner oben wählen.
 Weil der Ordner bei Updates gleich bleibt, bleiben ID und Einstellungen der Erweiterung erhalten.
 
+## Automatische Updates
+
+Der Dienst `LowBaller` schaut alle 12 Stunden (erstmals 2 Minuten nach dem Start) im neuesten
+[GitHub-Release](https://github.com/Gamepall27/Kleinanzeigen-LowBaller/releases/latest) nach einer neueren Version.
+
+1. Er lädt `LowBaller-Setup-<version>.exe` nach `C:\ProgramData\LowBaller\updates` (nur Administratoren und der Dienst
+   haben dort Zugriff) und prüft sie gegen `LowBaller-Setup-<version>.exe.sha256` aus demselben Release. Akzeptiert werden
+   nur Dateien von `https://github.com/Gamepall27/Kleinanzeigen-LowBaller/releases/download/…`; Vorabversionen nicht.
+2. Er startet das Setup still im Update-Modus (`/VERYSILENT /SUPPRESSMSGBOXES /UPDATE=1`). Das übernimmt den beim ersten
+   Setup gewählten Weg, lässt Einstellungen, Keys, Modell und Tailscale-Freigabe unverändert, ersetzt die Dateien und
+   startet den Dienst neu. Protokoll: `updates\setup-<version>.log`.
+3. Die Erweiterung merkt an der neuen Versionsnummer im Ordner, dass sie neue Dateien hat, und lädt sich selbst neu
+   (spätestens nach 10 Minuten, sofort beim Öffnen des Popups).
+
+Im Popup stehen Version und Status. „Automatisch aktualisieren“ abschalten heißt: Der Dienst sucht weiter, zeigt
+„Update verfügbar“ und installiert erst auf Klick. Schlägt ein Update fehl, versucht er dieselbe Version erst nach drei
+Tagen wieder von selbst. Beim Weg „anderer KI-Server“ gibt es keinen Dienst auf dem PC: Das Popup verlinkt dann nur das
+neue Setup.
+
+Das Auto-Update gibt es ab der ersten Version, die es enthält: Wer eine ältere Version hat, führt das neue Setup einmal
+von Hand aus (der gewählte Weg wird dabei für spätere Updates gespeichert).
+
+**Release veröffentlichen:** Release mit neuem Tag `v<x.y.z>` anlegen, der Workflow hängt Setup und Prüfsumme an.
+Die Versionsnummer von Dienst und Erweiterung kommt aus dem Tag.
+
 ## Hinweise
 
 - Die exe ist nicht signiert. Windows SmartScreen zeigt „Unbekannter Herausgeber“: „Weitere Informationen“ → „Trotzdem ausführen“.
